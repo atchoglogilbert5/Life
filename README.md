@@ -36,7 +36,7 @@ flutter build web --release --base-href /Life/
 
 The APK is at build/app/outputs/flutter-apk/app-release.apk. It uses Flutter's development signing configuration for evaluation. Configure a persistent private signing key before distribution. To package Windows, install NSIS 3 and run `makensis windows\setup.nsi` after the release build. The unsigned installer is written to windows/Life-Setup.exe. Serve build/web under /Life/ or use / as the base for root hosting.
 
-GitHub Actions builds all targets on main, pull requests and manual runs. Download Life-apk and Life-windows from the run. GitHub Pages uses the Actions source and publishes the web artifact from main. The approved L asset is pending. No replacement artwork has been designed.
+GitHub Actions builds all targets on main, pull requests and manual runs. Download Life-apk and Life-windows from the run. GitHub Pages uses the Actions source and publishes the web artifact from main. The original artwork is in [branding/logo.png](branding/logo.png).
 
 
 

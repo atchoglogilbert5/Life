@@ -1,7 +1,7 @@
 name: life
 description: Life App foundation
 publish_to: none
-version: 0.1.0+2
+version: 0.1.0+3
 environment:
   sdk: ^3.14.3
 dependencies:
