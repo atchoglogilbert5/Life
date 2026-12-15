@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum RecordKind { shift, income, obligation }
@@ -109,10 +109,12 @@ class _RecordsPageState extends State<RecordsPage> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           TextButton(onPressed: () {
-            if (form.currentState!.validate()) Navigator.pop(context, {
-              for (final e in fields.entries) e.key: e.value.text.trim(),
-              'type': type, 'status': status,
-            });
+            if (form.currentState!.validate()) {
+              Navigator.pop(context, {
+                for (final e in fields.entries) e.key: e.value.text.trim(),
+                'type': type, 'status': status,
+              });
+            }
           }, child: const Text('Save')),
         ],
       )),
