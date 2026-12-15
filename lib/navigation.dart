@@ -134,6 +134,7 @@ class Shell extends ConsumerWidget {
                 child: Semantics(
                   selected: current == section,
                   child: TextButton(
+                    key: ValueKey('nav-${section.name}'),
                     onPressed: () =>
                         ref.read(selection.notifier).select(section),
                     style: TextButton.styleFrom(

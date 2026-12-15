@@ -12,10 +12,11 @@ class RecordsPage extends StatefulWidget {
 }
 
 class _RecordsPageState extends State<RecordsPage> {
-  final store = SharedPreferencesAsync();
   List<Map<String, String>> records = [];
   bool loaded = false;
   String? error;
+  String? filterDate;
+  bool saving = false;
   String get key => 'ops_records_v1_${widget.kind.name}';
   bool get shift => widget.kind == RecordKind.shift;
   bool get income => widget.kind == RecordKind.income;
@@ -32,7 +33,8 @@ class _RecordsPageState extends State<RecordsPage> {
 
   Future<void> load() async {
     try {
-      final raw = await store.getString(key);
+      final store = await SharedPreferences.getInstance();
+      final raw = store.getString(key);
       final list = raw == null ? <Map<String, String>>[] : (jsonDecode(raw) as List)
           .map((e) => Map<String, String>.from(e as Map)).toList();
       if (mounted) setState(() { records = list; loaded = true; });
@@ -42,11 +44,18 @@ class _RecordsPageState extends State<RecordsPage> {
   }
 
   Future<void> save(List<Map<String, String>> next) async {
+    if (saving) return;
+    setState(() => saving = true);
     try {
-      await store.setString(key, jsonEncode(next));
+      final store = await SharedPreferences.getInstance();
+      if (!await store.setString(key, jsonEncode(next))) {
+        throw StateError('Storage write failed');
+      }
       if (mounted) setState(() { records = next; error = null; });
     } catch (_) {
       if (mounted) setState(() => error = 'Unable to save records.');
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
@@ -66,19 +75,50 @@ class _RecordsPageState extends State<RecordsPage> {
     return a == null || b == null ? 0 : (b - a + 1440) % 1440;
   }
 
+  int paidMinutes(Map<String, String> r) {
+    final breaks = int.tryParse(r['breaks'] ?? '') ?? 0;
+    return (duration(r) - breaks).clamp(0, 1440).toInt();
+  }
+
+  double? money(String? value) => double.tryParse((value ?? '').replaceAll(',', '.'));
+
+  double? earnings(Map<String, String> r) {
+    final hourly = money(r['wage']);
+    return hourly == null ? money(r['amount']) : paidMinutes(r) / 60 * hourly;
+  }
+
+  String dateString(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> chooseDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(filterDate ?? '') ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (mounted && date != null) {
+      setState(() => filterDate = dateString(date));
+    }
+  }
+
   Future<void> edit([int? index]) async {
+    if (saving) return;
     final old = index == null ? <String, String>{} : records[index];
     final fields = <String, TextEditingController>{
       'name': TextEditingController(text: old['name'] ?? ''),
-      'date': TextEditingController(text: old['date'] ?? today()),
+      'date': TextEditingController(text: old['date'] ?? filterDate ?? today()),
       'start': TextEditingController(text: old['start'] ?? ''),
       'end': TextEditingController(text: old['end'] ?? ''),
+      'breaks': TextEditingController(text: old['breaks'] ?? '0'),
+      'wage': TextEditingController(text: old['wage'] ?? ''),
       'amount': TextEditingController(text: old['amount'] ?? ''),
       'notes': TextEditingController(text: old['notes'] ?? ''),
     };
     String type = old['type'] ?? types.first;
     final statuses = shift ? ['Planned', 'Completed', 'Cancelled'] : ['Open', 'Pending', 'Done'];
     String status = old['status'] ?? statuses.first;
+    const payments = ['Unpaid', 'Partially paid', 'Paid'];
+    String payment = old['payment'] ?? 'Unpaid';
     final form = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
       context: context,
@@ -96,8 +136,23 @@ class _RecordsPageState extends State<RecordsPage> {
             }),
             if (shift) ...[
               for (final k in ['start', 'end']) TextFormField(controller: fields[k], decoration: InputDecoration(labelText: '${k == 'start' ? 'Start' : 'End'} (HH:MM)'), validator: (v) => minutes(v ?? '') == null ? 'Use HH:MM' : null),
+              TextFormField(controller: fields['breaks'], decoration: const InputDecoration(labelText: 'Unpaid break (minutes)'), keyboardType: TextInputType.number, validator: (v) {
+                final b = int.tryParse(v ?? '');
+                final a = minutes(fields['start']!.text);
+                final z = minutes(fields['end']!.text);
+                if (b == null || b < 0 || (a != null && z != null && b > (z - a + 1440) % 1440)) {
+                  return 'Enter a break within the shift';
+                }
+                return null;
+              }),
+              TextFormField(controller: fields['wage'], decoration: const InputDecoration(labelText: 'Hourly gross wage (€)', helperText: 'Leave blank for a fixed payment'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
+                if (v == null || v.trim().isEmpty) return null;
+                final n = money(v);
+                return n == null || !n.isFinite || n < 0 ? 'Enter a valid wage' : null;
+              }),
+              DropdownButtonFormField<String>(initialValue: payment, decoration: const InputDecoration(labelText: 'Payment status'), items: payments.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => payment = v!)),
             ],
-            TextFormField(controller: fields['amount'], decoration: const InputDecoration(labelText: 'Amount in EUR (optional)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
+            TextFormField(controller: fields['amount'], decoration: InputDecoration(labelText: shift ? 'Fixed gross payment (€), if no hourly wage' : 'Amount in EUR (optional)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
               if (v == null || v.trim().isEmpty) return null;
               final n = double.tryParse(v.replaceAll(',', '.'));
               return n == null || !n.isFinite || n < 0 ? 'Enter a valid amount' : null;
@@ -112,7 +167,7 @@ class _RecordsPageState extends State<RecordsPage> {
             if (form.currentState!.validate()) {
               Navigator.pop(context, {
                 for (final e in fields.entries) e.key: e.value.text.trim(),
-                'type': type, 'status': status,
+                'type': type, 'status': status, if (shift) 'payment': payment,
               });
             }
           }, child: const Text('Save')),
@@ -127,6 +182,7 @@ class _RecordsPageState extends State<RecordsPage> {
   }
 
   Future<void> remove(int index) async {
+    if (saving) return;
     final ok = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Delete record?'),
       actions: [
@@ -139,24 +195,37 @@ class _RecordsPageState extends State<RecordsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final total = records.where((r) => r['status'] == 'Completed').fold<int>(0, (n, r) => n + duration(r));
+    final visible = records.asMap().entries.where((e) => !shift || filterDate == null || e.value['date'] == filterDate).toList()
+      ..sort((a, b) => (b.value['date'] ?? '').compareTo(a.value['date'] ?? ''));
+    final completed = visible.map((e) => e.value).where((r) => r['status'] == 'Completed');
+    final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
+    final gross = completed.fold<double>(0, (n, r) => n + (earnings(r) ?? 0));
+    final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'AR' : 'AP', style: Theme.of(context).textTheme.headlineSmall)),
-        IconButton(tooltip: 'Add record', onPressed: loaded && error == null ? () => edit() : null, icon: const Icon(Icons.add)),
+        IconButton(tooltip: 'Add record', onPressed: loaded && !saving ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
-      if (shift) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Completed hours: ${(total / 60).toStringAsFixed(2)}')),
+      if (shift) ...[
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+          Expanded(child: Text(filterDate ?? 'All dates')),
+          IconButton(tooltip: 'Choose calendar date', onPressed: chooseDate, icon: const Icon(Icons.calendar_today_outlined)),
+          if (filterDate != null) IconButton(tooltip: 'Show all dates', onPressed: () => setState(() => filterDate = null), icon: const Icon(Icons.clear)),
+        ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Paid hours worked: ${(total / 60).toStringAsFixed(2)} h\nGross earnings: €${gross.toStringAsFixed(2)} · ${unpaid.toString()} not fully paid')),
+      ],
       if (!shift && !income) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Payments · Legal & compliance · Accommodation · Registration')),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
-      else if (records.isEmpty) const Expanded(child: Center(child: Text('No records yet.')))
-      else Expanded(child: ListView.builder(itemCount: records.length, itemBuilder: (context, i) {
-        final r = records[i];
+      else if (visible.isEmpty) const Expanded(child: Center(child: Text('No records yet.')))
+      else Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (context, i) {
+        final index = visible[i].key;
+        final r = visible[i].value;
         return ListTile(
           title: Text(r['name'] ?? ''),
-          subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(duration(r) / 60).toStringAsFixed(2)} h", if ((r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status']].whereType<String>().join(' · ')),
-          onTap: () => edit(i),
-          trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => remove(i)),
+          subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(paidMinutes(r) / 60).toStringAsFixed(2)} paid h", if (shift && earnings(r) != null) '€${earnings(r)!.toStringAsFixed(2)} gross', if (shift) r['payment'] ?? 'Unpaid', if (!shift && (r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status']].whereType<String>().join(' · ')),
+          onTap: saving ? null : () => edit(index),
+          trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: saving ? null : () => remove(index)),
         );
       })),
     ]);
