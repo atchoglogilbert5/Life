@@ -9,6 +9,6 @@ Sources: retrieved APP / life project context and available _ features, _ name a
 - Profile: photo, full name, country, age, birthplace, highest education; read-only UI with database select and private photo access. No edit/upload/save. Live Supabase instance not configured or verified. SQL included; external provisioning required.
 - Legal & Compliance: filter within Accounts Payable with relevant matter categories and urgency.
 - Existing shift/payment storage and calculation: retained.
-- Logo: existing launcher assets retained, exact latest approved source asset not independently verified.
-- Availability blocks/date ranges and automated reminders: not yet implemented.
+- Logo: verified Android xxxhdpi launcher artwork matches the retrieved white loop/black background specification; other sizes not visually inspected.
+- Availability: local date ranges, weekday repetition, daily time intervals, free/blocker type, urgency, edit/delete. Automated search integration and reminders not implemented.
 - Android only. Existing package ID retained; signing compatibility not independently verified.

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'availability.dart';
 
 enum RecordKind { shift, income, obligation }
 
@@ -226,6 +227,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         IconButton(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
       if (shift) ...[
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AvailabilityPage())), child: const Text('Availability & blockers')))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
           Expanded(child: Text(filterDate ?? 'All dates')),
           IconButton(tooltip: 'Choose calendar date', onPressed: chooseDate, icon: const Icon(Icons.calendar_today_outlined)),
