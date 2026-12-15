@@ -1,0 +1,66 @@
+name: Life
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [web, apk, windows]
+    runs-on: ${{ matrix.target == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'apk'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - run: flutter pub get
+      - if: matrix.target == 'web'
+        run: flutter analyze
+      - if: matrix.target == 'web'
+        run: flutter test
+      - shell: bash
+        env:
+          URL: ${{ vars.SUPABASE_URL }}
+          KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          opts=()
+          if [[ "${{ matrix.target }}" == web ]]; then opts+=(--base-href /Life/); fi
+          flutter build ${{ matrix.target }} --release "${opts[@]}" --dart-define="SUPABASE_URL=$URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$KEY"
+      - uses: actions/upload-artifact@v4
+        if: matrix.target != 'web'
+        with:
+          name: Life-${{ matrix.target }}
+          if-no-files-found: error
+          path: ${{ matrix.target == 'apk' && 'build/app/outputs/flutter-apk/app-release.apk' || 'build/windows/x64/runner/Release/' }}
+      - uses: actions/upload-pages-artifact@v3
+        if: matrix.target == 'web'
+        with:
+          path: build/web
+  deploy:
+    needs: build
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !cancelled()
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
+
+

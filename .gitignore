@@ -1,0 +1,14 @@
+.dart_tool/
+build/
+.env*
+config.local.json
+*.jks
+*.keystore
+*.p12
+**/key.properties
+**/local.properties
+supabase/.temp/
+supabase/.branches/
+.idea/
+*.iml
+.flutter-plugins*
