@@ -9,3 +9,5 @@ Before EVERY rebuild (including requests such as Check, Build and Drop), review 
 5. Upload the actual APK (not a renamed ZIP) to AG5 Google Drive and verify upload metadata. Provide the link. Clearly distinguish build success from device installation testing and feature verification.
 
 This file records the standing workflow, not a substitute for reading the latest project chats on every rebuild.
+
+6. After verifying the new APK upload to AG5 Google Drive, move older Ops/Life Android APK builds on AG5 Drive to Trash. Keep only the newest verified APK active. Never trash the current APK, unrelated files, signing keys or source code. If cleanup is incomplete, report it.
