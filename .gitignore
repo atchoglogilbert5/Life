@@ -12,3 +12,5 @@ supabase/.branches/
 .idea/
 *.iml
 .flutter-plugins*
+
+/windows/Life-Setup.exe

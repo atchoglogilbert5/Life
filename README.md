@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Web | **[Open life app](https://atchoglogilbert5.github.io/Life/)** | Use your browser. |
 | Android | **[Download APK](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-0.1.0.apk)** | Open the APK on your Android device to install the test build. |
-| Windows x64 | **[Download Windows ZIP](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-Windows.zip)** | Extract all files, then open `life.exe`. Keep the DLLs and data folder beside it. |
+| Windows x64 | **[Download Windows installer](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-Setup.exe)** | Run `Life-Setup.exe`, then open **life app** from Start. |
 
 [All downloads and release notes](https://github.com/atchoglogilbert5/Life/releases/latest)
 
@@ -34,7 +34,7 @@ flutter build windows --release
 flutter build web --release --base-href /Life/
 ```
 
-The APK is at build/app/outputs/flutter-apk/app-release.apk. It uses Flutter's development signing configuration for evaluation. Configure a persistent private signing key before distribution. Extract the entire Windows bundle from build/windows/x64/runner/Release and run life.exe alongside its DLLs and data folder. Serve build/web under /Life/ or use / as the base for root hosting.
+The APK is at build/app/outputs/flutter-apk/app-release.apk. It uses Flutter's development signing configuration for evaluation. Configure a persistent private signing key before distribution. To package Windows, install NSIS 3 and run `makensis windows\setup.nsi` after the release build. The unsigned installer is written to windows/Life-Setup.exe. Serve build/web under /Life/ or use / as the base for root hosting.
 
 GitHub Actions builds all targets on main, pull requests and manual runs. Download Life-apk and Life-windows from the run. GitHub Pages uses the Actions source and publishes the web artifact from main. The approved L asset is pending. No replacement artwork has been designed.
 
