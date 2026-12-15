@@ -1,22 +1,40 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum RecordKind { shift, income, obligation }
 
-class RecordsPage extends StatefulWidget {
+abstract interface class RecordsStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+}
+
+class DeviceRecordsStore implements RecordsStore {
+  @override
+  Future<String?> read(String key) => SharedPreferencesAsync().getString(key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      SharedPreferencesAsync().setString(key, value);
+}
+
+final recordsStoreProvider = Provider<RecordsStore>((ref) => DeviceRecordsStore());
+
+class RecordsPage extends ConsumerStatefulWidget {
   const RecordsPage({super.key, required this.kind});
   final RecordKind kind;
   @override
-  State<RecordsPage> createState() => _RecordsPageState();
+  ConsumerState<RecordsPage> createState() => _RecordsPageState();
 }
 
-class _RecordsPageState extends State<RecordsPage> {
+class _RecordsPageState extends ConsumerState<RecordsPage> {
   List<Map<String, String>> records = [];
   bool loaded = false;
   String? error;
   String? filterDate;
   bool saving = false;
+  bool loadFailed = false;
   String get key => 'ops_records_v1_${widget.kind.name}';
   bool get shift => widget.kind == RecordKind.shift;
   bool get income => widget.kind == RecordKind.income;
@@ -33,13 +51,12 @@ class _RecordsPageState extends State<RecordsPage> {
 
   Future<void> load() async {
     try {
-      final store = await SharedPreferences.getInstance();
-      final raw = store.getString(key);
+      final raw = await ref.read(recordsStoreProvider).read(key);
       final list = raw == null ? <Map<String, String>>[] : (jsonDecode(raw) as List)
           .map((e) => Map<String, String>.from(e as Map)).toList();
-      if (mounted) setState(() { records = list; loaded = true; });
+      if (mounted) setState(() { records = list; loaded = true; loadFailed = false; error = null; });
     } catch (_) {
-      if (mounted) setState(() { error = 'Unable to load records.'; loaded = true; });
+      if (mounted) setState(() { error = 'Unable to load records.'; loaded = true; loadFailed = true; });
     }
   }
 
@@ -47,10 +64,7 @@ class _RecordsPageState extends State<RecordsPage> {
     if (saving) return;
     setState(() => saving = true);
     try {
-      final store = await SharedPreferences.getInstance();
-      if (!await store.setString(key, jsonEncode(next))) {
-        throw StateError('Storage write failed');
-      }
+      await ref.read(recordsStoreProvider).write(key, jsonEncode(next));
       if (mounted) setState(() { records = next; error = null; });
     } catch (_) {
       if (mounted) setState(() => error = 'Unable to save records.');
@@ -204,7 +218,7 @@ class _RecordsPageState extends State<RecordsPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'AR' : 'AP', style: Theme.of(context).textTheme.headlineSmall)),
-        IconButton(tooltip: 'Add record', onPressed: loaded && !saving ? () => edit() : null, icon: const Icon(Icons.add)),
+        IconButton(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
       if (shift) ...[
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
@@ -216,7 +230,8 @@ class _RecordsPageState extends State<RecordsPage> {
       ],
       if (!shift && !income) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Payments · Legal & compliance · Accommodation · Registration')),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
-      if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
+      if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
+      else if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
       else if (visible.isEmpty) const Expanded(child: Center(child: Text('No records yet.')))
       else Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (context, i) {
         final index = visible[i].key;

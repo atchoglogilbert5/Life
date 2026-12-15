@@ -4,11 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life/navigation.dart';
 import 'package:life/symbol.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:life/records.dart';
+
+class MemoryRecordsStore implements RecordsStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+}
 
 void main() {
   testWidgets('Android navigation keeps selection and four labeled symbols', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+    final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
@@ -16,7 +26,7 @@ void main() {
     Section selected = Section.shifts;
     for (final width in [390.0, 720.0, 1200.0]) {
       tester.view.physicalSize = Size(width, 800);
-      await tester.pumpWidget(const ProviderScope(child: Life()));
+      await tester.pumpWidget(app);
       await tester.pumpAndSettle();
       expect(find.byKey(ValueKey(selected)), findsOneWidget);
       for (final section in Section.values) {
