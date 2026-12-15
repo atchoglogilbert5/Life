@@ -1,4 +1,4 @@
-name: Life
+name: Ops Android
 on:
   push:
     branches: [main]
@@ -7,18 +7,13 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [web, apk, windows]
-    runs-on: ${{ matrix.target == 'windows' && 'windows-latest' || 'ubuntu-latest' }}
+  android:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4
-        if: matrix.target == 'apk'
         with:
           distribution: temurin
           java-version: '17'
@@ -27,44 +22,11 @@ jobs:
           flutter-version: '3.50.3'
           cache: true
       - run: flutter pub get
-      - if: matrix.target == 'web'
-        run: flutter analyze
-      - if: matrix.target == 'web'
-        run: flutter test
-      - shell: bash
-        run: |
-          opts=()
-          if [[ "${{ matrix.target }}" == web ]]; then opts+=(--base-href /Life/); fi
-          flutter build ${{ matrix.target }} --release "${opts[@]}"
-      - if: matrix.target == 'windows'
-        shell: pwsh
-        run: |
-          choco install nsis -y --no-progress
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" windows\setup.nsi
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: flutter analyze
+      - name: Build Android APK
+        run: flutter build apk --release
       - uses: actions/upload-artifact@v4
-        if: matrix.target != 'web'
         with:
-          name: Life-${{ matrix.target }}
+          name: Ops-apk
           if-no-files-found: error
-          path: ${{ matrix.target == 'apk' && 'build/app/outputs/flutter-apk/app-release.apk' || 'windows/Ops-Setup.exe' }}
-      - uses: actions/upload-pages-artifact@v3
-        if: matrix.target == 'web'
-        with:
-          path: build/web
-  deploy:
-    needs: build
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !cancelled()
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: publish
-
-
-
+          path: build/app/outputs/flutter-apk/app-release.apk
