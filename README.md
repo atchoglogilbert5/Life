@@ -28,5 +28,6 @@ flutter build web --release --base-href /Life/
 
 The APK is at build/app/outputs/flutter-apk/app-release.apk. It uses Flutter's development signing configuration for evaluation. Configure a persistent private signing key before distribution. Extract the entire Windows bundle from build/windows/x64/runner/Release and run life.exe alongside its DLLs and data folder. Serve build/web under /Life/ or use / as the base for root hosting.
 
-The workflow template at ci/build.yml must be moved to .github/workflows/build.yml with workflow permission and Pages set to GitHub Actions. Once installed it builds all targets on main, pull requests and manual runs. Download Life-apk and Life-windows from the run. GitHub Pages uses the Actions source and publishes the web artifact from main. The approved L asset is pending. No replacement artwork has been designed.
+GitHub Actions builds all targets on main, pull requests and manual runs. Download Life-apk and Life-windows from the run. GitHub Pages uses the Actions source and publishes the web artifact from main. The approved L asset is pending. No replacement artwork has been designed.
+
 
