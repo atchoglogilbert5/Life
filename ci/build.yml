@@ -32,13 +32,10 @@ jobs:
       - if: matrix.target == 'web'
         run: flutter test
       - shell: bash
-        env:
-          URL: ${{ vars.SUPABASE_URL }}
-          KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           opts=()
           if [[ "${{ matrix.target }}" == web ]]; then opts+=(--base-href /Life/); fi
-          flutter build ${{ matrix.target }} --release "${opts[@]}" --dart-define="SUPABASE_URL=$URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$KEY"
+          flutter build ${{ matrix.target }} --release "${opts[@]}"
       - uses: actions/upload-artifact@v4
         if: matrix.target != 'web'
         with:
@@ -62,5 +59,6 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: publish
+
 
 
