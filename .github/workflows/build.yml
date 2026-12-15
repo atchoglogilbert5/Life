@@ -25,9 +25,12 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - name: Build Android APK
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --release; then exit 0; fi
+            if flutter build apk --release --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"; then exit 0; fi
             if [ "$attempt" -lt 3 ]; then sleep 30; fi
           done
           exit 1

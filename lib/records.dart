@@ -33,6 +33,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   bool loaded = false;
   String? error;
   String? filterDate;
+  String obligationFilter = 'All';
   bool saving = false;
   bool loadFailed = false;
   String get key => 'ops_records_v1_${widget.kind.name}';
@@ -42,7 +43,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       ? ['Gig', 'Fixed shift', 'Other']
       : income
           ? ['Salary', 'Gig payment', 'Refund', 'Other']
-          : ['Bill', 'Debt', 'Accommodation', 'Registration', 'Legal', 'Compliance', 'Tax', 'Insurance', 'Other'];
+          : ['Bill', 'Debt', 'Accommodation', 'Registration', 'Legal', 'Compliance', 'Tax', 'Insurance', 'Contract', 'Dispute', 'Claim', 'Correspondence', 'Other'];
   @override
   void initState() {
     super.initState();
@@ -128,11 +129,13 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       'amount': TextEditingController(text: old['amount'] ?? ''),
       'notes': TextEditingController(text: old['notes'] ?? ''),
     };
-    String type = old['type'] ?? types.first;
+    String type = old['type'] ?? (!shift && !income && obligationFilter == 'Legal & Compliance' ? 'Legal' : types.first);
     final statuses = shift ? ['Planned', 'Completed', 'Cancelled'] : ['Open', 'Pending', 'Done'];
     String status = old['status'] ?? statuses.first;
     const payments = ['Unpaid', 'Partially paid', 'Paid'];
     String payment = old['payment'] ?? 'Unpaid';
+    const priorities = ['Low', 'Normal', 'High', 'Urgent'];
+    String priority = old['priority'] ?? 'Normal';
     final form = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
       context: context,
@@ -172,6 +175,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
               return n == null || !n.isFinite || n < 0 ? 'Enter a valid amount' : null;
             }),
             DropdownButtonFormField<String>(initialValue: status, decoration: const InputDecoration(labelText: 'Status'), items: statuses.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => status = v!)),
+            DropdownButtonFormField<String>(initialValue: priority, decoration: const InputDecoration(labelText: 'Urgency'), items: priorities.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => priority = v!)),
             TextFormField(controller: fields['notes'], decoration: const InputDecoration(labelText: 'Notes / reference'), maxLines: 3),
           ]),
         ))),
@@ -181,7 +185,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
             if (form.currentState!.validate()) {
               Navigator.pop(context, {
                 for (final e in fields.entries) e.key: e.value.text.trim(),
-                'type': type, 'status': status, if (shift) 'payment': payment,
+                'type': type, 'status': status, 'priority': priority, if (shift) 'payment': payment,
               });
             }
           }, child: const Text('Save')),
@@ -209,7 +213,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = records.asMap().entries.where((e) => !shift || filterDate == null || e.value['date'] == filterDate).toList()
+    const legalTypes = ['Legal', 'Compliance', 'Tax', 'Insurance', 'Contract', 'Dispute', 'Claim', 'Correspondence', 'Registration'];
+    final visible = records.asMap().entries.where((e) => (!shift || filterDate == null || e.value['date'] == filterDate) && (shift || income || obligationFilter == 'All' || (obligationFilter == 'Legal & Compliance' ? legalTypes.contains(e.value['type']) : !legalTypes.contains(e.value['type'])))).toList()
       ..sort((a, b) => (b.value['date'] ?? '').compareTo(a.value['date'] ?? ''));
     final completed = visible.map((e) => e.value).where((r) => r['status'] == 'Completed');
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
@@ -217,7 +222,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-        Expanded(child: Text(shift ? 'Shifts' : income ? 'AR' : 'AP', style: Theme.of(context).textTheme.headlineSmall)),
+        Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))),
         IconButton(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
       if (shift) ...[
@@ -228,7 +233,13 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         ])),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Paid hours worked: ${(total / 60).toStringAsFixed(2)} h\nGross earnings: €${gross.toStringAsFixed(2)} · ${unpaid.toString()} not fully paid')),
       ],
-      if (!shift && !income) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Payments · Legal & compliance · Accommodation · Registration')),
+      if (!shift && !income) Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Wrap(spacing: 8, children: [
+          for (final item in ['All', 'Payments', 'Legal & Compliance'])
+            ChoiceChip(label: Text(item), selected: obligationFilter == item, onSelected: (_) => setState(() => obligationFilter = item)),
+        ]),
+      ),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
@@ -238,7 +249,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         final r = visible[i].value;
         return ListTile(
           title: Text(r['name'] ?? ''),
-          subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(paidMinutes(r) / 60).toStringAsFixed(2)} paid h", if (shift && earnings(r) != null) '€${earnings(r)!.toStringAsFixed(2)} gross', if (shift) r['payment'] ?? 'Unpaid', if (!shift && (r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status']].whereType<String>().join(' · ')),
+          subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(paidMinutes(r) / 60).toStringAsFixed(2)} paid h", if (shift && earnings(r) != null) '€${earnings(r)!.toStringAsFixed(2)} gross', if (shift) r['payment'] ?? 'Unpaid', if (!shift && (r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status'], if (r['priority'] != null && r['priority'] != 'Normal') r['priority']].whereType<String>().join(' · ')),
           onTap: saving ? null : () => edit(index),
           trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: saving ? null : () => remove(index)),
         );

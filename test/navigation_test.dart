@@ -37,12 +37,19 @@ void main() {
         await tester.pumpAndSettle();
         selected = section;
         expect(find.byKey(ValueKey(section)), findsOneWidget);
+        if (section == Section.profile) {
+          for (final label in ['Full name', 'Country', 'Age', 'Place of birth', 'Highest education']) {
+            expect(find.text(label), findsOneWidget);
+          }
+          expect(find.text('Edit'), findsNothing);
+          expect(find.text('Save'), findsNothing);
+        }
         final symbols = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).where((p) => p.painter is LifeSymbol).toList();
         expect(symbols.length, 4);
         for (final paint in symbols) {
           final symbol = paint.painter! as LifeSymbol;
           expect(paint.size, const Size.square(24));
-          expect(symbol.color, symbol.index == section.index ? Colors.white : const Color(0xff777777));
+          expect(symbol.color, symbol.index == section.index ? Colors.white : const Color(0xffaaaaaa));
         }
       }
     }

@@ -6,11 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'symbol.dart';
 import 'records.dart';
+import 'profile.dart';
 
 enum Section {
   shifts('Shifts'),
-  ar('AR'),
-  ap('AP'),
+  ar('Accounts Receivable'),
+  ap('Accounts Payable'),
   profile('Profile');
 
   const Section(this.label);
@@ -31,7 +32,20 @@ class Life extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Ops',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Colors.black),
+    theme: ThemeData.dark().copyWith(
+      scaffoldBackgroundColor: Colors.black,
+      colorScheme: const ColorScheme.dark(
+        primary: Colors.white,
+        onPrimary: Colors.black,
+        secondary: Color(0xffcccccc),
+        onSecondary: Colors.black,
+        surface: Color(0xff161616),
+        onSurface: Colors.white,
+      ),
+      textTheme: ThemeData.dark().textTheme.apply(
+        bodyColor: Colors.white, displayColor: Colors.white,
+      ),
+    ),
     home: const AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -62,7 +76,7 @@ class Shell extends ConsumerWidget {
           Section.shifts => const RecordsPage(kind: RecordKind.shift),
           Section.ar => const RecordsPage(kind: RecordKind.income),
           Section.ap => const RecordsPage(kind: RecordKind.obligation),
-          Section.profile => const Center(child: Text('Ops')),
+          Section.profile => const ProfilePage(),
         },
       ),
     );
@@ -118,8 +132,8 @@ class Shell extends ConsumerWidget {
       );
     }
     final navigation = Container(
-      width: wide ? 88 : null,
-      height: wide ? null : 76,
+      width: wide ? 112 : null,
+      height: wide ? null : 82,
       decoration: BoxDecoration(
         border: wide ? const Border(right: line) : const Border(top: line),
       ),
@@ -140,13 +154,13 @@ class Shell extends ConsumerWidget {
                     style: TextButton.styleFrom(
                       foregroundColor: section == current
                           ? Colors.white
-                          : const Color(0xff777777),
+                          : const Color(0xffaaaaaa),
                       minimumSize: const Size.square(48),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,
                         vertical: 6,
                       ),
-                      textStyle: const TextStyle(fontSize: 11),
+                      textStyle: const TextStyle(fontSize: 10, height: 1.15),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -161,7 +175,7 @@ class Shell extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(section.label),
+                        Text(section.label, textAlign: TextAlign.center, maxLines: 2),
                       ],
                     ),
                   ),
