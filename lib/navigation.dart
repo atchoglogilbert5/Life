@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,8 +108,8 @@ class Shell extends ConsumerWidget {
       );
     }
     final navigation = Container(
-      width: wide ? 76 : null,
-      height: wide ? null : 68,
+      width: wide ? 88 : null,
+      height: wide ? null : 76,
       decoration: BoxDecoration(
         border: wide ? const Border(right: line) : const Border(top: line),
       ),
@@ -121,16 +122,22 @@ class Shell extends ConsumerWidget {
               fit: FlexFit.tight,
               child: Center(
                 child: Semantics(
-                  label: section.label,
-                  button: true,
                   selected: current == section,
-                  child: IconButton(
+                  child: TextButton(
                     onPressed: () =>
                         ref.read(selection.notifier).select(section),
-                    style: IconButton.styleFrom(
+                    style: TextButton.styleFrom(
+                      foregroundColor: section == current
+                          ? Colors.white
+                          : const Color(0xff777777),
                       minimumSize: const Size.square(48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
+                      ),
+                      textStyle: const TextStyle(fontSize: 11),
                     ),
-                    icon: Column(
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         CustomPaint(
@@ -143,19 +150,7 @@ class Shell extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        ExcludeSemantics(
-                          child: Text(
-                            section.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              height: 1.15,
-                              fontWeight: FontWeight.w400,
-                              color: section == current
-                                  ? Colors.white
-                                  : const Color(0xffaaaaaa),
-                            ),
-                          ),
-                        ),
+                        Text(section.label),
                       ],
                     ),
                   ),
@@ -166,11 +161,24 @@ class Shell extends ConsumerWidget {
       ),
     );
 
-    return Scaffold(
-      body: SafeArea(
-        child: wide
-            ? Row(children: [navigation, page])
-            : Column(children: [page, navigation]),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: Colors.black,
+        systemNavigationBarDividerColor: Colors.black,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
+        systemStatusBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: wide
+              ? Row(children: [navigation, page])
+              : Column(children: [page, navigation]),
+        ),
       ),
     );
   }
