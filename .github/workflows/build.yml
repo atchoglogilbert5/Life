@@ -36,12 +36,18 @@ jobs:
           opts=()
           if [[ "${{ matrix.target }}" == web ]]; then opts+=(--base-href /Life/); fi
           flutter build ${{ matrix.target }} --release "${opts[@]}"
+      - if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" windows\setup.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: matrix.target != 'web'
         with:
           name: Life-${{ matrix.target }}
           if-no-files-found: error
-          path: ${{ matrix.target == 'apk' && 'build/app/outputs/flutter-apk/app-release.apk' || 'build/windows/x64/runner/Release/' }}
+          path: ${{ matrix.target == 'apk' && 'build/app/outputs/flutter-apk/app-release.apk' || 'windows/Ops-Setup.exe' }}
       - uses: actions/upload-pages-artifact@v3
         if: matrix.target == 'web'
         with:

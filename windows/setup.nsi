@@ -4,8 +4,8 @@ Unicode True
 !define PAYLOAD "..\build\windows\x64\runner\Release"
 !endif
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AG5Life"
-Name "Life App"
-OutFile "Life-Setup.exe"
+Name "Ops"
+OutFile "Ops-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\AG5\Life App"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -19,18 +19,20 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Section "Life App"
+Section "Ops"
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\Life App.lnk" "$INSTDIR\life.exe"
-  WriteRegStr HKCU "${REGKEY}" "DisplayName" "Life App"
-  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.0"
+  Delete "$SMPROGRAMS\Life App.lnk"
+  CreateShortcut "$SMPROGRAMS\Ops.lnk" "$INSTDIR\life.exe"
+  WriteRegStr HKCU "${REGKEY}" "DisplayName" "Ops"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "0.1.2"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\life.exe"
   WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
 Section "Uninstall"
+  Delete "$SMPROGRAMS\Ops.lnk"
   Delete "$SMPROGRAMS\Life App.lnk"
   Delete "$INSTDIR\life.exe"
   Delete "$INSTDIR\flutter_windows.dll"

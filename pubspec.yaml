@@ -1,7 +1,7 @@
 name: life
-description: Life App foundation
+description: Ops personal operations
 publish_to: none
-version: 0.1.1+4
+version: 0.1.2+5
 environment:
   sdk: ^3.14.3
 dependencies:
@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.0.0
   material_ui: ^1.1.0
+  shared_preferences: ^2.5.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

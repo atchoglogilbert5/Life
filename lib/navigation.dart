@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'symbol.dart';
+import 'records.dart';
 
 enum Section {
   shifts('Shifts'),
@@ -29,7 +29,7 @@ class Life extends StatelessWidget {
   const Life({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Life App',
+    title: 'Ops',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Colors.black),
     home: const AnnotatedRegion<SystemUiOverlayStyle>(
@@ -55,7 +55,17 @@ class Shell extends ConsumerWidget {
     final current = ref.watch(selection);
     final wide = MediaQuery.sizeOf(context).width >= 720;
     const line = BorderSide(color: Color(0xff242424));
-    final page = Expanded(child: SizedBox.expand(key: ValueKey(current)));
+    final page = Expanded(
+      child: KeyedSubtree(
+        key: ValueKey(current),
+        child: switch (current) {
+          Section.shifts => const RecordsPage(kind: RecordKind.shift),
+          Section.ar => const RecordsPage(kind: RecordKind.income),
+          Section.ap => const RecordsPage(kind: RecordKind.obligation),
+          Section.profile => const Center(child: Text('Ops')),
+        },
+      ),
+    );
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
       return Scaffold(
         body: Column(
@@ -166,8 +176,8 @@ class Shell extends ConsumerWidget {
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.black,
-        systemNavigationBarDividerColor: Colors.black,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
         systemNavigationBarIconBrightness: Brightness.light,
         systemNavigationBarContrastEnforced: false,
         systemStatusBarContrastEnforced: false,
