@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'symbol.dart';
@@ -30,7 +31,19 @@ class Life extends StatelessWidget {
     title: 'Life App',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Colors.black),
-    home: const Shell(),
+    home: const AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemStatusBarContrastEnforced: false,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.light,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Shell(),
+    ),
   );
 }
 
@@ -117,14 +130,33 @@ class Shell extends ConsumerWidget {
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(48),
                     ),
-                    icon: CustomPaint(
-                      size: const Size.square(24),
-                      painter: LifeSymbol(
-                        section.index,
-                        section == current
-                            ? Colors.white
-                            : const Color(0xff777777),
-                      ),
+                    icon: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CustomPaint(
+                          size: const Size.square(24),
+                          painter: LifeSymbol(
+                            section.index,
+                            section == current
+                                ? Colors.white
+                                : const Color(0xff777777),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ExcludeSemantics(
+                          child: Text(
+                            section.label,
+                            style: TextStyle(
+                              fontSize: 11,
+                              height: 1.15,
+                              fontWeight: FontWeight.w400,
+                              color: section == current
+                                  ? Colors.white
+                                  : const Color(0xffaaaaaa),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
