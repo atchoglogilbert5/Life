@@ -1,16 +1,16 @@
-# life app 0.1.0
+# Life App 0.1.0
 
 | Platform | Open or download | How to start |
 | --- | --- | --- |
-| Web | **[Open life app](https://atchoglogilbert5.github.io/Life/)** | Use your browser. |
+| Web | **[Open Life App](https://atchoglogilbert5.github.io/Life/)** | Use your browser. |
 | Android | **[Download APK](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-0.1.0.apk)** | Open the APK on your Android device to install the test build. |
-| Windows x64 | **[Download Windows installer](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-Setup.exe)** | Run `Life-Setup.exe`, then open **life app** from Start. |
+| Windows x64 | **[Download Windows installer](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-Setup.exe)** | Run `Life-Setup.exe`, then open **Life App** from Start. |
 
 [All downloads and release notes](https://github.com/atchoglogilbert5/Life/releases/latest)
 
 ## Foundation
 
-One Flutter project for Android, Windows x64 and web. The black screens are intentionally empty. Shifts opens first. Select Shifts, AR, AP or Profile using the four icons. Below 720 logical pixels the controls sit along the bottom. Wider windows use the left edge. Riverpod keeps selection across resizes.
+One Flutter project for Android, Windows x64 and web. The black screens are intentionally empty. Shifts opens first. On Windows, use the text menu below the title bar. Android and web use icons at the bottom, moving to the left edge at 720 logical pixels. Riverpod keeps selection across resizes.
 
 ## Run locally
 
