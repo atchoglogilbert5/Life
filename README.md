@@ -3,10 +3,10 @@
 | Platform | Open or download | How to start |
 | --- | --- | --- |
 | Web | **[Open life app](https://atchoglogilbert5.github.io/Life/)** | Use your browser. |
-| Android | **[Download APK](https://github.com/atchoglogilbert5/Life/releases/download/v0.1.0/Life-0.1.0.apk)** | Open the APK on your Android device to install the test build. |
-| Windows x64 | **[Download Windows ZIP](https://github.com/atchoglogilbert5/Life/releases/download/v0.1.0/Life-Windows.zip)** | Extract all files, then open `life.exe`. Keep the DLLs and data folder beside it. |
+| Android | **[Download APK](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-0.1.0.apk)** | Open the APK on your Android device to install the test build. |
+| Windows x64 | **[Download Windows ZIP](https://github.com/atchoglogilbert5/Life/releases/latest/download/Life-Windows.zip)** | Extract all files, then open `life.exe`. Keep the DLLs and data folder beside it. |
 
-[All downloads and release notes](https://github.com/atchoglogilbert5/Life/releases/tag/v0.1.0)
+[All downloads and release notes](https://github.com/atchoglogilbert5/Life/releases/latest)
 
 ## Foundation
 
