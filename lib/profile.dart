@@ -28,7 +28,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<SupabaseClient> client() async {
-    _initialization ??= Supabase.initialize(url: _url, anonKey: _anonKey);
+    _initialization ??= Supabase.initialize(url: _url, publishableKey: _anonKey);
     await _initialization;
     return Supabase.instance.client;
   }
