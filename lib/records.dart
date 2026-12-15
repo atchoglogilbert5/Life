@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'availability.dart';
+import 'shift_tools.dart';
 
 enum RecordKind { shift, income, obligation }
 
@@ -224,9 +225,14 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))),
+        if (shift) IconButton(tooltip: 'Settings', onPressed: () => openTool(context, const Applications(settings: true)), icon: const Icon(Icons.settings_outlined)),
         IconButton(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
       if (shift) ...[
+        Wrap(alignment: WrapAlignment.spaceEvenly, children: [
+          TextButton(onPressed: () => openTool(context, const Applications()), child: const Text('Applications')),
+          TextButton(onPressed: loaded ? () => openTool(context, Results(shifts: records)) : null, child: const Text('Results')),
+        ]),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AvailabilityPage())), child: const Text('Availability & blockers')))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
           Expanded(child: Text(filterDate ?? 'All dates')),
@@ -259,3 +265,4 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     ]);
   }
 }
+

@@ -47,3 +47,14 @@ kotlin {
 flutter {
     source = "../.."
 }
+dependencies {
+    implementation("androidx.work:work-runtime:2.10.1")
+    implementation("androidx.security:security-crypto:1.1.0")
+    implementation("com.sun.mail:android-mail:1.6.7")
+    implementation("com.sun.mail:android-activation:1.6.7")
+}
+android {
+    buildTypes.getByName("release").proguardFiles("mail.pro")
+    packaging.resources.excludes.add("META-INF/NOTICE.md")
+    packaging.resources.excludes.add("META-INF/LICENSE.md")
+}
