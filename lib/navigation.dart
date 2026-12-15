@@ -171,7 +171,7 @@ class Shell extends ConsumerWidget {
                             section.index,
                             section == current
                                 ? Colors.white
-                                : const Color(0xff777777),
+                                : const Color(0xffaaaaaa),
                           ),
                         ),
                         const SizedBox(height: 4),
