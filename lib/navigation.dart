@@ -25,7 +25,7 @@ class Life extends StatelessWidget {
   const Life({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Life',
+    title: 'life app',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: Colors.black),
     home: const Shell(),
