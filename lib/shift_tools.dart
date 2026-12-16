@@ -535,33 +535,62 @@ class _ApplicationsState extends State<Applications> {
     }
   }
 
+  Future<void> accountStatusPopup(dynamic a) async {
+    final email=a['email'] as String;
+    final active=a['active']==true;
+    final message=accountError(a);
+    final action=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
+      title:Text('${accountLabel(email)} · ${sendingStatus(a)}'),
+      scrollable:true,
+      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(email),
+        const SizedBox(height:8),
+        if(message.isNotEmpty) SelectableText(message) else Text(active?'Sending enabled. Queued applications are sent automatically.':'Sending paused.'),
+        const SizedBox(height:8),
+        Text('Sent this session: ${a['sessionSent']??0}'),
+      ]),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,'details'),child:const Text('Details')),
+        if(message.isNotEmpty) TextButton(onPressed:()=>Navigator.pop(context,'retry'),child:const Text('Retry')),
+        TextButton(onPressed:()=>Navigator.pop(context,'close'),child:const Text('Close')),
+      ],
+    ));
+    if(!mounted)return;
+    if(action=='details') await applicationDetails();
+    if(action=='retry'){await run('list');await inboxSync.refresh();}
+  }
+
   Widget accountSummary(dynamic a) {
     final String email=a['email'];
-    final status=sendingStatus(a);
+    final active=a['active']==true;
     final color=statusColor(a);
+    final status=sendingStatus(a);
     return Row(mainAxisSize:MainAxisSize.min,children:[
-      InkWell(onTap:()=>accountStatusPopup(a),child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:13)))),
-      IconButton(tooltip:'${accountLabel(email)}: $status',
-        key:ValueKey('summary-status-$email'),
-        onPressed:()=>accountStatusPopup(a),
-        constraints:const BoxConstraints.tightFor(width:34,height:40),
-        padding:EdgeInsets.zero,
-        icon:Icon(status=='Error'?Icons.error_outline:status=='Sending'?Icons.send_outlined:Icons.pause_circle_outline,size:20,color:color)),
+      InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
+      IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
+        onPressed:()=>accountStatusPopup(a),constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
+        icon:Icon(status=='Error'?Icons.error_outline:active?Icons.send_outlined:Icons.pause_circle_outline,color:color,size:18)),
+      IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
+        onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
+        constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
+        icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:18,color:mutedColor(context))),
     ]);
   }
 
   Future<void> crawlerDetails() async {
     await showDialog<void>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Crawler — Not configured'),
-      content:const Text('The crawler has not been implemented. No jobs are being collected.'),
+      title:const Text('Indeed Crawler'),
+      content:const Text('Not configured. The crawler has not been implemented. No jobs are being collected.'),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
     ));
   }
 
   Widget crawlerSummary()=>Row(mainAxisSize:MainAxisSize.min,children:[
-    InkWell(onTap:crawlerDetails,child:const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600,fontSize:13)))),
-    IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:34,height:40),
-      padding:EdgeInsets.zero,icon:Icon(Icons.error_outline,size:20,color:Theme.of(context).colorScheme.error)),
+    InkWell(onTap:crawlerDetails,child:const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
+    IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:28,height:40),
+      padding:EdgeInsets.zero,icon:Icon(Icons.error_outline,color:Theme.of(context).colorScheme.error,size:18)),
+    const IconButton(tooltip:'Crawler unavailable',onPressed:null,constraints:BoxConstraints.tightFor(width:28,height:40),
+      padding:EdgeInsets.zero,icon:Icon(Icons.pause_circle_outline,size:18)),
   ]);
 
   Widget overviewControls(List linked)=>Padding(
