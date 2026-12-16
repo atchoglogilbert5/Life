@@ -1,3 +1,4 @@
+import 'standards.dart';
 import 'dart:async';
 import 'design.dart';
 import 'applications.dart';
@@ -472,8 +473,8 @@ class _ApplicationsState extends State<Applications> {
   String accountError(dynamic a) {
     final sending=(activityFor(a['email'].toString())['error'] as String? ?? a['lastError'] as String? ?? '').trim();
     final inbox=inboxSync.snapshot.accountErrors[a['email'].toString().toLowerCase()]??'';
-    final ai=liveActivity.value['openaiError']?.toString()??'';
-    return [if(ai.isNotEmpty)ai,if(sending.isNotEmpty)sending,if(inbox.isNotEmpty && inbox!=sending)inbox].join('\n');
+
+    return [if(sending.isNotEmpty)sending,if(inbox.isNotEmpty && inbox!=sending)inbox].join('\n');
   }
 
   Widget errorMessage(String message) => Padding(
@@ -549,19 +550,6 @@ class _ApplicationsState extends State<Applications> {
   Future<void> accountStatusPopup(dynamic a) async {
     final String email=a['email'];
     final issue=accountError(a);
-    if((liveActivity.value['openaiError']??'')!=''){
-      final settings=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-        title:Text('${accountLabel(email)} — OpenAI'),
-        content:Text(liveActivity.value['openaiError'].toString()),
-        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Close')),
-          TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Connected Accounts'))]));
-      if(settings==true && mounted){
-        await openTool(context,Scaffold(appBar:AppBar(title:const Text('Connected Accounts')),
-          body:ListView(padding:const EdgeInsets.all(16),children:const [Applications(settings:true)])));
-        if(mounted){await refreshActivity();await run('list');}
-      }
-      return;
-    }
     if(issue.isNotEmpty){
       final retry=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
         title:Text('${accountLabel(email)} — Error'),scrollable:true,
@@ -639,7 +627,7 @@ class _ApplicationsState extends State<Applications> {
         style:TextButton.styleFrom(minimumSize:const Size(40,44),padding:const EdgeInsets.symmetric(horizontal:6)),
         onPressed:()=>openTool(context,SentApplications(account:a)),
         child:Text(sentJobs(a).length.toString(),key:ValueKey('target-count-$email'),style:const TextStyle(fontWeight:FontWeight.w600)))),
-      if(status=='Sending'||status=='Enabled · idle'||status=='Paused'||(liveActivity.value['openaiError']??'')!='') IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
+      if(status=='Sending'||status=='Enabled · idle'||status=='Paused') IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
         onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
         constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:18,color:mutedColor(context))),
@@ -687,9 +675,10 @@ class _ApplicationsState extends State<Applications> {
                 if(accountError(a).isNotEmpty) errorMessage('${accountLabel(a['email'])}: ${accountError(a)}'),
               ],
               const SizedBox(height:8),
-              Text('Active accounts automatically find employers and send applications in the background. OpenAI API charges may apply.',style:TextStyle(color:mutedColor(context),fontSize:12)),
+              Text('Active accounts use your standard email for employers accepting email applications.',style:TextStyle(color:mutedColor(context),fontSize:12)),
             ]),
           ),
+          const LocalJobs(),
           DashboardSection('Inbox sync',child:ListenableBuilder(listenable:inboxSync,builder:(context,_)=>SyncStatus(sync:inboxSync))),
           if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
             DashboardSection('Application history',child:Column(children:[

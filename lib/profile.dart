@@ -1,3 +1,4 @@
+import 'standards.dart';
 import 'backup.dart';
 import 'appearance.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,6 +78,8 @@ class _ProfilePageState extends State<ProfilePage> {
         ListTile(key:const ValueKey('personal-profile-card'),leading:const Icon(Icons.person_outline),title:const Text('Profile'),trailing:const Icon(Icons.chevron_right),onTap:details),
         const Divider(height:1,indent:16,endIndent:16),
         ListTile(leading:const Icon(Icons.mail_outline),title:const Text('Connected Accounts'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const GmailSettingsPage())),
+        const Divider(height:1,indent:16,endIndent:16),
+        ListTile(leading:const Icon(Icons.tune),title:const Text('Standards'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const StandardsPage())),
         const Divider(height:1,indent:16,endIndent:16),
         ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Backup'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const BackupSettingsPage())),
       ])),

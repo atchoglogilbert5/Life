@@ -131,6 +131,25 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger,"ops/standards").setMethodCallHandler { call,result ->
+            try{
+                when(call.method){
+                    "read","save" -> result.success(ApplicationDraft.settings(applicationContext,call.arguments as? Map<*,*>))
+                    "jobs" -> {
+                        val p=getSharedPreferences("ops_standards",0)
+                        result.success(mapOf("rows" to p.getString("jobs","[]"),"offline" to p.getBoolean("offline",false)))
+                    }
+                    "open" -> {
+                        val ref=call.arguments as String
+                        require(ref.matches(Regex("[a-zA-Z0-9_-]+")))
+                        val url=if(ref=="instaff") "https://www.instaff.jobs/kurzfristige-mini-jobs/dortmund" else "https://www.arbeitsagentur.de/jobsuche/jobdetail/"+ref
+                        startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }catch(_:Exception){result.error("settings","Could not complete the request.",null)}
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger,"ops/openai").setMethodCallHandler { call, result ->
             executor.execute {
                 try {
@@ -495,10 +514,7 @@ private object Mail {
                 "active" to account.optBoolean("active"),
                 "error" to account.optString("lastError"))
         }
-        val p=prefs(c)
-        val issue=if(!p.contains("openai_key")) "OpenAI is not connected. Connect it to apply automatically."
-            else p.getString("aiError","").orEmpty()
-        mapOf("accounts" to accounts,"openaiError" to issue)
+        mapOf("accounts" to accounts)
     }
 
     private fun get(url:String, token:String):String {
@@ -533,34 +549,34 @@ private object Mail {
         var selected:String?=null
         try {
             val p=prefs(c)
-            val token=p.getString("openai_key",null) ?: return
+
             val now=System.currentTimeMillis()
-            if(now<p.getLong("nextSearch",0L))return
+            if(now<p.getLong("nextLocalSearch",0L))return
             val root=synchronized(lock){JSONObject(p.getString("accounts","{}")!!)}
             val active=eligible(root)
             if(active.isEmpty())return
             val email=active.firstOrNull{it>p.getString("lastSender","").orEmpty()} ?: active.first()
-            if(sendingActivity.putIfAbsent(email,"Finding an employer with OpenAI")!=null)return
+            if(sendingActivity.putIfAbsent(email,"Checking Dortmund vacancies")!=null)return
             selected=email
-            check(p.edit().putLong("nextSearch",now+TimeUnit.HOURS.toMillis(6)).putString("lastSender",email).commit())
-            val job=try {
-                ApplicationDraft.find(token,targets(root))
-            } catch(e:Exception) {
-                val reason=if(e is IllegalArgumentException && e.message?.startsWith("OpenAI")==true)e.message
-                    else "OpenAI search failed. Check your API key, model access and credits."
-                if(p.getString("openai_key",null)==token)p.edit().putString("aiError",reason).apply()
-                return
+            check(p.edit().putLong("nextLocalSearch",now+TimeUnit.HOURS.toMillis(6)).putString("lastSender",email).commit())
+            val excluded=targets(root).toMutableSet()
+            for(address in root.keys()){
+                val cache=org.json.JSONArray(p.getString("calendar:"+address,"[]")!!)
+                for(n in 0 until cache.length()){
+                    val domain=cache.getJSONObject(n).optString("from").substringAfter('@',"").lowercase()
+                    if(domain.isNotBlank())excluded.add(domain)
+                }
             }
-            if(p.getString("openai_key",null)!=token)return
-            p.edit().remove("aiError").apply()
-            if(job==null)return
+            val job=ApplicationDraft.find(c,excluded) ?: return
+            val template=ApplicationDraft.settings(c,null)
             transaction(c){ current ->
                 val prior=targets(current)
-                if(email !in eligible(current) || p.getString("openai_key",null)!=token ||
+                if(email !in eligible(current) ||
                     job.getString("company").trim().lowercase() in prior ||
                     job.getString("to").substringAfter('@') in prior)return@transaction
                 val signature=p.getString("name:"+email,"").orEmpty().trim().ifEmpty {email}
-                job.put("body",job.getString("body").trim()+"\n\n"+signature)
+                job.put("body",ApplicationDraft.render(template.getValue("body"),job,signature))
+                    .put("subject",ApplicationDraft.render(template.getValue("title"),job,signature).replace(Regex("[\r\n]")," "))
                     .put("status","Queued").put("automatic",true)
                 current.getJSONObject(email).getJSONObject("jobs").put(UUID.randomUUID().toString(),job)
             }
@@ -585,15 +601,7 @@ private object Mail {
             if(method=="status") {store.edit().putString("aiError","OpenAI verification failed. Check your connection or reconnect OpenAI.").apply();return false}
             throw e
         }
-        if(method=="status" && store.getString("aiError","").orEmpty().startsWith("OpenAI verification failed"))store.edit().remove("aiError").apply()
-        if(method=="connect") {
-            val retry=store.contains("aiError")
-            val edit=store.edit().putString(field,token).remove("aiError")
-            if(retry)edit.remove("nextSearch")
-            check(edit.commit())
-            WorkManager.getInstance(c).enqueue(OneTimeWorkRequest.Builder(ApplicationWorker::class.java)
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
-        }
+        if(method=="connect")check(store.edit().putString(field,token).commit())
         return true
     }
 
@@ -764,8 +772,7 @@ private object Mail {
                         val claimed = transaction(c) {
                             val current = it.optJSONObject(email)
                             val j = current?.getJSONObject("jobs")?.optJSONObject(id)
-                            if (current?.getBoolean("active")==true && j?.getString("status")=="Queued" &&
-                                (!j.optBoolean("automatic") || prefs(c).contains("openai_key"))) {
+                            if (current?.getBoolean("active")==true && j?.getString("status")=="Queued") {
                                 val run = current.optString("sessionId").ifEmpty {
                                     UUID.randomUUID().toString().also {
                                         current.put("sessionId",it).put("sessionStartedAt",System.currentTimeMillis()).put("sessionSent",0)
@@ -811,7 +818,7 @@ private object Mail {
 
 class ApplicationWorker(context: Context, params: WorkerParameters) : Worker(context,params) {
     override fun doWork(): Result {
-        Mail.discover(applicationContext)
+        try { Mail.discover(applicationContext) } catch (_:Exception) { /* Keep previously queued mail deliverable. */ }
         Mail.drain(applicationContext)
         return Result.success()
     }
