@@ -34,7 +34,8 @@ Outcome calendarOutcome(String day, List<Map<String,String>> shifts, Map<String,
     marks[day] == Outcome.uni.name ? Outcome.uni : automatic(day, shifts);
 
 class InboxSnapshot {
-  const InboxSnapshot(this.messages,this.errors,this.syncedAt,this.accounts);
+  const InboxSnapshot(this.messages,this.errors,this.syncedAt,this.accounts,{this.accountErrors=const {}});
+  final Map<String,String> accountErrors;
   final List<InboxMail> messages;
   final List<String> errors;
   final int syncedAt,accounts;
@@ -43,17 +44,22 @@ class InboxSnapshot {
     final rows = await const MethodChannel('ops/calendar').invokeListMethod(sync?'sync':'cached') ?? [];
     final messages = <InboxMail>[];
     final errors = <String>[];
+    final accountErrors=<String,String>{};
     var syncedAt = 0;
     for(final a in rows.whereType<Map>()){
       final time=(a['syncedAt'] as num?)?.toInt()??0;
       if(time>0 && (syncedAt==0||time<syncedAt)) syncedAt=time;
       final error=a['error']?.toString()??'';
-      if(error.isNotEmpty) errors.add("${a['email']}: $error");
+      if(error.isNotEmpty) {
+        final email=a['email'].toString().toLowerCase();
+        accountErrors[email]=error;
+        errors.add("$email: $error");
+      }
       for(final row in (a['messages'] as List? ?? []).whereType<Map>()) {
         messages.add(InboxMail.fromMap(row));
       }
     }
-    return InboxSnapshot(messages,errors,syncedAt,rows.length);
+    return InboxSnapshot(messages,errors,syncedAt,rows.length,accountErrors:accountErrors);
   }
 }
 
@@ -219,7 +225,7 @@ class _ResultsState extends State<Results> {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
     final mail=classifyMail(inboxSync.snapshot.messages);
-    return DashboardSection('Schedule', child: marks == null
+    return DashboardSection('Schedule', action:IconButton(tooltip:'Refresh schedule',onPressed:inboxSync.loading?null:()=>inboxSync.refresh(),icon:const Icon(Icons.refresh)), child: marks == null
       ? Text(error??'')
       : Column(children: [
         Row(children: [
@@ -275,14 +281,18 @@ class _ApplicationsState extends State<Applications> {
   @override
   void initState() {
     super.initState();
+    inboxSync.addListener(inboxChanged);
     run('list');
     timer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!busy && ModalRoute.of(context)?.isCurrent == true) run('list');
     });
   }
 
+  void inboxChanged(){if(mounted)setState((){});}
+
   @override
   void dispose() {
+    inboxSync.removeListener(inboxChanged);
     timer?.cancel();
     super.dispose();
   }
@@ -378,7 +388,11 @@ class _ApplicationsState extends State<Applications> {
     if (action == 'compose') await compose(email);
   }
 
-  String accountError(dynamic a) => (a['lastError'] as String?)?.trim() ?? '';
+  String accountError(dynamic a) {
+    final sending=(a['lastError'] as String?)?.trim()??'';
+    final inbox=inboxSync.snapshot.accountErrors[a['email'].toString().toLowerCase()]??'';
+    return [if(sending.isNotEmpty)sending,if(inbox.isNotEmpty && inbox!=sending)inbox].join('\n');
+  }
 
   Widget errorMessage(String message) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
