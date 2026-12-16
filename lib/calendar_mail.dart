@@ -1,12 +1,19 @@
 enum MailOutcome { possible, confirmed, cancelled }
 class InboxMail {
-  InboxMail(this.account,this.sender,this.company,this.subject,this.body,this.received);
+  InboxMail(this.account,this.sender,this.company,this.subject,this.body,this.received,{this.automatic=false});
   final String account,sender,company,subject,body;
   final DateTime received;
-  factory InboxMail.fromMap(Map row) => InboxMail(row['account']?.toString()??'',row['from']?.toString()??'',row['company']?.toString()??'',row['subject']?.toString()??'',row['body']?.toString()??'',DateTime.fromMillisecondsSinceEpoch((row['received'] as num?)?.toInt()??0));
+  final bool automatic;
+  factory InboxMail.fromMap(Map row) => InboxMail(row['account']?.toString()??'',row['from']?.toString()??'',row['company']?.toString()??'',row['subject']?.toString()??'',row['body']?.toString()??'',DateTime.fromMillisecondsSinceEpoch((row['received'] as num?)?.toInt()??0),automatic:row['automatic']==true);
   String get thread =>  '${sender.toLowerCase()}|${subject.toLowerCase().replaceFirst(RegExp(r'^(?:(?:re|aw|fw|fwd|wg):\s*)+',caseSensitive:false),'').trim()}';
   String get current => body.split(RegExp(r'^\s*(?:>|On .+ wrote:|Am .+ schrieb.*:|[- ]*Original Message[- ]*|[- ]*Ursprüngliche Nachricht[- ]*|From:|Von:)',caseSensitive:false,multiLine:true)).first;
   String get text => '$subject\n$current';
+  bool get isAutomatic {
+    if(automatic)return true;
+    final subjectAuto=RegExp(r'\b(?:automatische antwort|abwesenheitsnotiz|abwesenheitsmeldung|abwesenheitsassistent|nicht im haus|nicht im büro|out of office|auto[ -]?reply|automatic reply|automated response|delivery status notification|undeliverable|unzustellbar)\b',caseSensitive:false);
+    final bodyAuto=RegExp(r'\b(?:ich (?:bin|befinde mich|werde mich).{0,180}(?:nicht im büro|nicht im haus|im urlaub|abwesend|außer haus)|während meiner abwesenheit|nach meiner rückkehr|keinen zugriff auf meine e-mails|dies ist eine automatische (?:antwort|nachricht)|(?:i am|i.m|i will be) (?:currently )?(?:out of (?:the )?office|away from (?:the )?office|on vacation)|upon my return|this is an automated (?:reply|response|message)|this is an automatic reply)\b',caseSensitive:false,dotAll:true);
+    return subjectAuto.hasMatch(subject)||bodyAuto.hasMatch(current)||RegExp(r'^(?:mailer-daemon|postmaster)@',caseSensitive:false).hasMatch(sender);
+  }
 }
 String dayKey(DateTime d) => d.toIso8601String().substring(0,10);
 Set<String> mailDates(InboxMail m) {
@@ -42,7 +49,9 @@ class ShiftMail {
   final MailOutcome outcome;
 
   String get dayDetails {
-    final text=offer.text;
+    // Contact/office hours are not working hours. Never extract a range from them.
+    final contactHours=RegExp(r'\b(?:bürozeiten|sprechzeiten|öffnungszeiten|erreichbarkeit|erreichen sie mich|sie erreichen mich|du erreichst mich|telefonzeiten|geschäftszeiten|office hours|business hours|opening hours|you can reach me|available by phone|telefonisch erreichbar)\b',caseSensitive:false);
+    final text=offer.text.split(RegExp(r'\n\s*\n')).where((paragraph)=>!contactHours.hasMatch(paragraph)).join('\n\n');
     if(mailDates(offer).length<=1)return text;
     final selected=<String>[];
     var include=false;
@@ -93,11 +102,19 @@ List<ShiftMail> classifyMail(List<InboxMail> messages) {
   final timeMarker=RegExp(r'\b\d{1,2}[:.]\d{2}\s*(?:uhr|–|-|bis|to)|\b\d{1,2}\s*uhr\b',caseSensitive:false);
   final tentative=RegExp(r'\b(?:voraussichtlich|unverbindlich|falls|tentative|pending|if confirmed)\b',caseSensitive:false);
   for(final m in sorted){
+    if(m.isAutomatic)continue;
     final existing=threads[m.thread];
     final dates=mailDates(m);
     final cancelled=no.hasMatch(m.text);
     final confirmed=yes.hasMatch(m.text) && !cancelled && !tentative.hasMatch(m.text) && !general.hasMatch(m.text);
-    final actualOffer=work.hasMatch(m.text) && (offer.hasMatch(m.text)||shiftDate.hasMatch(m.text)&&timeMarker.hasMatch(m.text)) && !general.hasMatch(m.text) && dates.any((d)=>ShiftMail(m,d,MailOutcome.possible).hasConcreteHours);
+    final directRequest=RegExp(r'\b(?:bist du verfügbar|sind sie verfügbar|hast du zeit|kannst du|können sie|könntest du|würdest du|wir suchen|wir brauchen|wir benötigen|zu vergeben|offene? schicht|freier? einsatz|schichtangebot|einsatzangebot|wir bieten|wir haben (?:einen|eine|noch)|are you (?:free|available)|can you work|would you be able|shift offer|open shift|we need|we are looking for)\b',caseSensitive:false);
+    final explicitShiftHours=RegExp(r'\b(?:arbeitszeit(?:en)?|schichtzeit(?:en)?|einsatzzeit(?:en)?|schichtbeginn|einsatzbeginn|shift hours|working hours|shift time)\s*[:–-]',caseSensitive:false);
+    final rejected=RegExp(r'\b(?:leider keine (?:freien )?(?:einsätze|schichten|stellen|jobs)|keine (?:freien )?(?:einsätze|schichten)|derzeit kein bedarf|aktuell kein bedarf|keine kapazitäten|no shifts available|no vacancies|not hiring|we have no shifts)\b',caseSensitive:false);
+    final reply=RegExp(r'^\s*(?:re|aw|fw|fwd|wg):',caseSensitive:false).hasMatch(m.subject);
+    final actualOffer=work.hasMatch(m.text) &&
+        (directRequest.hasMatch(m.current)||explicitShiftHours.hasMatch(m.current)&&shiftDate.hasMatch(m.text)||!reply&&offer.hasMatch(m.subject)&&explicitShiftHours.hasMatch(m.current)) &&
+        !general.hasMatch(m.text)&&!rejected.hasMatch(m.current) &&
+        timeMarker.hasMatch(m.current)&&dates.any((d)=>ShiftMail(m,d,MailOutcome.possible).hasConcreteHours);
     if(existing==null && (!work.hasMatch(m.text)||dates.isEmpty||(!confirmed&&!actualOffer)))continue;
     if(existing!=null && !cancelled && !confirmed && !actualOffer){
       for(final d in existing.keys.toList()){
