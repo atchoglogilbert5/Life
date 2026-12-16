@@ -190,6 +190,42 @@ class _ResultsState extends State<Results> {
     }
   }
 
+  List<String> get scheduleErrors => [
+    if(inboxSync.failure!=null) inboxSync.failure!,
+    ...inboxSync.snapshot.errors,
+  ];
+
+  Future<void> showScheduleError() async {
+    final retry=await showDialog<bool>(
+      context:context,
+      builder:(context)=>AlertDialog(
+        title:const Text('Schedule refresh failed'),
+        scrollable:true,
+        content:SelectableText(scheduleErrors.join('\n\n')),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Close')),
+          TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Retry')),
+        ],
+      ),
+    );
+    if(retry==true && mounted) await inboxSync.refresh();
+  }
+
+  Widget scheduleRefreshButton(){
+    if(inboxSync.loading){
+      return const SizedBox(width:48,height:48,child:Center(
+        child:Semantics(label:'Refreshing schedule',child:SizedBox.square(
+          dimension:20,child:CircularProgressIndicator(strokeWidth:2),
+        )),
+      ));
+    }
+    if(scheduleErrors.isNotEmpty){
+      return IconButton(tooltip:'Schedule refresh error',color:Theme.of(context).colorScheme.error,
+        onPressed:showScheduleError,icon:const Icon(Icons.error_outline));
+    }
+    return IconButton(tooltip:'Refresh schedule',onPressed:()=>inboxSync.refresh(),icon:const Icon(Icons.refresh));
+  }
+
   Widget dot(Outcome o) => Container(width: 14, height: 14,
     decoration: BoxDecoration(color: o.color, shape: BoxShape.circle, border: Border.all(color: Colors.white54)));
 
@@ -225,7 +261,7 @@ class _ResultsState extends State<Results> {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
     final mail=classifyMail(inboxSync.snapshot.messages);
-    return DashboardSection('Schedule', action:IconButton(tooltip:'Refresh schedule',onPressed:inboxSync.loading?null:()=>inboxSync.refresh(),icon:const Icon(Icons.refresh)), child: marks == null
+    return DashboardSection('Schedule', action:scheduleRefreshButton(), child: marks == null
       ? Text(error??'')
       : Column(children: [
         Row(children: [
