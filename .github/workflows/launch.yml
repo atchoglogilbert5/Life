@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         if: inputs.previous != ''
         with:
@@ -39,6 +42,7 @@ jobs:
           disable-animations: true
           script: |
             if [ -f previous/app-release.apk ]; then adb install previous/app-release.apk && adb shell am start -W -n app.ag5.life/.MainActivity && sleep 5; fi
+            if [ -f previous/app-release.apk ]; then python3 .github/upgrade.py seed; fi
             adb install -r app-release.apk
             adb logcat -c
             adb shell am start -W -n app.ag5.life/.MainActivity
@@ -49,6 +53,7 @@ jobs:
             adb shell uiautomator dump /sdcard/ops.xml
             adb shell cat /sdcard/ops.xml | grep -o 'Shifts'
 
+            if [ -f previous/app-release.apk ]; then python3 .github/upgrade.py verify; fi
             adb exec-out screencap -p > shifts.png
             adb shell wm size 1080x2340
             adb shell wm density 440
@@ -69,10 +74,11 @@ jobs:
             adb shell input swipe 920 960 150 960 300
             sleep 2
             adb exec-out screencap -p > worklog.png
-            adb shell input tap 942 2040
+            python3 .github/upgrade.py profile
             sleep 2
             adb exec-out screencap -p > profile.png
       - uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.api }}
           path: '*.png'
+
