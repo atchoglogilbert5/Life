@@ -83,6 +83,27 @@ void main() {
     expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
   });
 
+  testWidgets('Overview shows separate account KPIs above the calendar', (tester) async {
+    messenger.setMockMethodCallHandler(mail, (call) async => [
+      {'email':'first@example.org','active':true,'oauth':true,'jobs':[
+        {'id':'1','to':'a@example.org','subject':'A','status':'Sent'},
+        {'id':'2','to':'b@example.org','subject':'B','status':'Queued'}]},
+      {'email':'second@example.org','active':false,'oauth':true,'jobs':[]},
+    ]);
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    expect(find.text('first@example.org'), findsWidgets);
+    expect(find.text('second@example.org'), findsOneWidget);
+    expect(find.text('Sent'), findsNWidgets(2));
+    expect(find.text('Queued'), findsNWidgets(2));
+    expect(find.text('Review'), findsNWidgets(2));
+    await tester.drag(find.byType(ListView).first, const Offset(0,-350));
+    await tester.pumpAndSettle();
+    expect(find.text('Results'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Work log'), findsOneWidget);
+  });
+
   testWidgets('Compact phone tabs and shift editor', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
