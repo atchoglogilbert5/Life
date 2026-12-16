@@ -88,7 +88,7 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    expect(find.text('Error'), findsOneWidget);
+    expect(find.byTooltip('AG4: Error'), findsOneWidget);
     await tester.tap(find.text('AG4'));
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
@@ -146,9 +146,9 @@ void main() {
     ]);
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    expect(find.text('Error'),findsOneWidget);
-    expect(find.text('Sending'),findsOneWidget);
-    expect(find.text('Inbox sync failed (FolderClosedException)'),findsNothing);
+    expect(find.byTooltip('AG5: Error'),findsOneWidget);
+    expect(find.byTooltip('AG4: Sending'),findsOneWidget);
+    expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsOneWidget);
     await tester.ensureVisible(find.byTooltip('Schedule refresh error'));
     await tester.tap(find.byTooltip('Schedule refresh error'));
     await tester.pumpAndSettle();
@@ -199,8 +199,8 @@ void main() {
     expect(find.text('AG4'), findsOneWidget);
     expect(find.text('AG5'), findsOneWidget);
     expect(find.text('Sent'), findsNothing);
-    expect(find.text('Sending'), findsOneWidget);
-    expect(find.text('Paused'), findsOneWidget);
+    expect(find.byTooltip('AG4: Sending'), findsOneWidget);
+    expect(find.byTooltip('AG5: Paused'), findsOneWidget);
     expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
     await tester.tap(find.text('AG4'));
@@ -245,7 +245,7 @@ void main() {
     await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
     expect(find.text('Crawler'), findsOneWidget);
-    expect(find.text('Not configured'), findsOneWidget);
+    expect(find.byTooltip('Crawler: Not configured'), findsOneWidget);
     await tester.tap(find.text('Work Log'));
     await tester.pumpAndSettle();
     expect(find.text('Paid hours'), findsOneWidget);
@@ -256,14 +256,15 @@ void main() {
     expect(find.text('Accounts Receivable'), findsOneWidget);
     expect(find.text('Accounts Payable'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
-    await tester.tap(find.text('Outstanding'));
-    await tester.pumpAndSettle();
-    expect(find.text('Received'), findsOneWidget);
-    await tester.ensureVisible(find.text('Legal & Compliance'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Legal & Compliance'));
-    await tester.pumpAndSettle();
-    expect(find.text('Payments'), findsOneWidget);
+    expect(find.text('Outstanding'),findsNothing);
+    expect(find.text('Received'),findsNothing);
+    expect(find.text('Legal & Compliance'),findsNothing);
+    expect(find.text('Payments'),findsNothing);
+    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
+    expect(tester.getTopLeft(find.text('Bank Accounts')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
+    expect(find.byTooltip('Refresh AR'),findsOneWidget);
+    expect(find.byTooltip('Refresh AP'),findsOneWidget);
+    expect(find.byTooltip('Add record'),findsNothing);
   });
   testWidgets('Android navigation keeps selection and three labeled symbols', (tester) async {
 
