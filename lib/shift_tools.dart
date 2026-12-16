@@ -447,13 +447,13 @@ class _ApplicationsState extends State<Applications> {
             if(busy && linked.isEmpty) const LinearProgressIndicator(),
             if(error!=null) errorMessage(error!),
             if(linked.isEmpty && !busy) Padding(
-              padding:EdgeInsets.symmetric(vertical:12),
+              padding:const EdgeInsets.symmetric(vertical:12),
               child:Text('No accounts connected. Connect Gmail in Settings.',style:TextStyle(color:mutedColor(context)))),
-            if(linked.isNotEmpty) Padding(padding: EdgeInsets.only(bottom: 4),
+            if(linked.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4),
               child: Row(children: [
                 Expanded(child: Text('Gmail', style: TextStyle(color: mutedColor(context), fontSize: 11))),
                 SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center,style:TextStyle(color: mutedColor(context),fontSize:11))),
-                SizedBox(width:48),
+                const SizedBox(width:48),
               ])),
             for(final a in linked) ...[
               accountKpis(a),
