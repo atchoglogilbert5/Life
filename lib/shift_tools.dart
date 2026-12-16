@@ -355,6 +355,7 @@ class Applications extends StatefulWidget {
 class _ApplicationsState extends State<Applications> {
   static const mail = MethodChannel('ops/mail');
   List accounts = [];
+  final retryingAccounts=<String>{};
   bool busy = false;
   String? error;
   String? verified;
@@ -564,8 +565,15 @@ class _ApplicationsState extends State<Applications> {
     if(action=='details') await applicationDetails();
     if(action=='toggle') await run('toggle',{'email':email,'active':!active});
     if(action=='retry'){
-      await inboxSync.refresh();
-      await run('list');
+      if(retryingAccounts.contains(email))return;
+      setState(()=>retryingAccounts.add(email));
+      try {
+        if((a['lastError'] as String?)?.trim().isNotEmpty==true)await run('test',{'email':email});
+        await inboxSync.refresh();
+        await run('list');
+      } finally {
+        if(mounted)setState(()=>retryingAccounts.remove(email));
+      }
     }
   }
 
@@ -576,7 +584,8 @@ class _ApplicationsState extends State<Applications> {
     final status=sendingStatus(a);
     return Row(mainAxisSize:MainAxisSize.min,children:[
       InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
-      IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
+      if(retryingAccounts.contains(email)) SizedBox(key:ValueKey('summary-status-$email'),width:28,height:40,child:Center(child:Semantics(label:'${accountLabel(email)}: Retrying',child:const SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2)))))
+      else IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
         onPressed:()=>accountStatusPopup(a),constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(status=='Error'?Icons.error_outline:active?Icons.send_outlined:Icons.pause_circle_outline,color:color,size:18)),
       IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
