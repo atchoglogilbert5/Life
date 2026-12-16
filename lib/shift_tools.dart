@@ -10,8 +10,8 @@ Future<void> openTool(BuildContext context, Widget page) =>
     Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
 
 enum Outcome {
-  sure('Sure', Color(0xff47cf89)),
-  uni('Uni', Colors.black),
+  sure('Confirmed', Color(0xff47cf89)),
+  uni('University', Colors.black),
   possible('Possible', Color(0xffffd85c)),
   empty('Nothing yet', Color(0xffff7373));
 
