@@ -192,6 +192,23 @@ void main() {
     expect(inboxOutcome('2026-12-21',[{'date':'2026-12-21','status':'Planned'}],{},results),Outcome.empty);
   });
 
+  test('Out-of-office replies and office hours never create or change a shift offer', () {
+    final date=DateTime(2026,12,16,12);
+    final automatic=InboxMail('demo@example.org','nicole@example.org','Otten, Nicole',
+      'Nicole Otten ist nicht im Haus Re: Anfrage für einen kurzfristigen Einsatz am 16.12. – Randstad',
+      'vom 14. bis zum 18. Dezember 2026 befinde ich mich nicht im Büro.\n\nSie erreichen mich sonst in der Zeit von Montag bis Donnerstag von 8.00 Uhr bis 15.00 Uhr und am Freitag von 8.00 Uhr bis 13.00 Uhr.\n\nIch werde Ihre Nachricht gerne nach meiner Rückkehr beantworten.',date);
+    final officeHours=InboxMail('demo@example.org','work@example.org','MKS','Re: Einsatz 18.12.2026',
+      'Vielen Dank für Ihre Nachricht. Sie erreichen mich von 8.00 Uhr bis 15.00 Uhr.',date);
+    final headerAuto=InboxMail('demo@example.org','work@example.org','MKS','Schicht 18.12.2026','Bist du verfügbar? 17:30–23:00 Uhr',date,automatic:true);
+    final genuine=InboxMail('demo@example.org','work@example.org','MKS','Schicht 18.12.2026','Bist du verfügbar?\n17:30–23:00 Uhr',date);
+    expect(classifyMail([automatic,officeHours,headerAuto]),isEmpty);
+    expect(inboxOutcome('2026-12-18',[],{},classifyMail([automatic])),Outcome.empty);
+    final result=classifyMail([genuine,automatic,headerAuto]);
+    expect(result.single.mail,genuine);
+    expect(result.single.outcome,MailOutcome.possible);
+    expect(result.single.hours,'17:30 – 23:00');
+  });
+
   test('Calendar ignores legacy manual work colors and derives actual outcomes', () {
     const day = '2026-12-16';
     expect(calendarOutcome(day, [], {day:'sure'}), Outcome.empty);
@@ -295,7 +312,7 @@ void main() {
     await tester.pump(const Duration(milliseconds:500));
     await tester.pump(const Duration(milliseconds:500));
     final status=find.byKey(const ValueKey('summary-status-atchoglogilbert5@gmail.com'));
-    expect(find.descendant(of:status,matching:find.byType(CircularProgressIndicator)),findsOneWidget);
+    expect(find.byTooltip('AG5: Sending'),findsOneWidget);
     await tester.tap(status);
     await tester.pump(const Duration(milliseconds:300));
     await tester.pump(const Duration(milliseconds:300));
