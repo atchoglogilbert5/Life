@@ -550,12 +550,14 @@ class _ApplicationsState extends State<Applications> {
         const SizedBox(height:8),
         Text("Sent this session: ${a['sessionSent']??0}"),
       ]),
-      actionsPadding:const EdgeInsets.fromLTRB(8,0,8,8),
+      actionsPadding:const EdgeInsets.fromLTRB(6,0,6,8),
       actions:[Row(children:[
-        Expanded(child:IconButton(tooltip:'Details',onPressed:()=>Navigator.pop(context,'details'),icon:const Icon(Icons.info_outline))),
-        if(issue.isNotEmpty) Expanded(child:IconButton(tooltip:'Retry',onPressed:()=>Navigator.pop(context,'retry'),icon:const Icon(Icons.refresh))),
-        Expanded(child:IconButton(tooltip:active?'Pause':'Resume',onPressed:()=>Navigator.pop(context,'toggle'),icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline))),
-        Expanded(child:IconButton(tooltip:'Close',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
+        for(final action in <String,String>{'details':'Details',if(issue.isNotEmpty)'retry':'Retry','toggle':active?'Pause':'Resume','close':'Close'}.entries)
+          Expanded(child:TextButton(
+            style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:2),minimumSize:const Size(0,44),tapTargetSize:MaterialTapTargetSize.shrinkWrap),
+            onPressed:()=>Navigator.pop(context,action.key),
+            child:FittedBox(fit:BoxFit.scaleDown,child:Text(action.value)),
+          )),
       ])],
     ));
     if(!mounted)return;
