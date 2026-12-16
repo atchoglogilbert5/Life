@@ -322,11 +322,17 @@ class _ResultsState extends State<Results> {
             final date = DateTime(month.year,month.month,n);
             final day = date.toIso8601String().substring(0,10);
             final o = inboxOutcome(day,widget.shifts,marks!,mail);
-            return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
-              child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
-                borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Theme.of(context).colorScheme.onSurface : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
-                child: Text('$n',style: TextStyle(color: o==Outcome.uni ? Colors.white : o.color,
-                  fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
+            final work=inboxOutcome(day,widget.shifts,{},mail);
+            final split=o==Outcome.uni&&(work==Outcome.possible||work==Outcome.sure);
+            final today=DateUtils.isSameDay(date,DateTime.now());
+            return Semantics(label:split?'$day · University + ${work.label}':'$day · ${o.label}',button:true,child:InkWell(onTap:()=>edit(day),
+              child:Container(alignment:Alignment.center,decoration:BoxDecoration(
+                color:split?null:o==Outcome.uni?Colors.black:o.color.withValues(alpha:.14),
+                gradient:split?LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Colors.black,Colors.black,work.color,work.color],stops:const [0,.5,.5,1]):null,
+                borderRadius:BorderRadius.circular(9),border:Border.all(color:today?Theme.of(context).colorScheme.onSurface:o==Outcome.uni?Colors.white38:Colors.transparent)),
+                child:Text('$n',style:TextStyle(color:o==Outcome.uni?Colors.white:o.color,fontWeight:FontWeight.bold,
+                  shadows:split?const [Shadow(color:Colors.black,blurRadius:3)]:null,decoration:today?TextDecoration.underline:null)))));
+
           }),
         const SizedBox(height: 14),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
