@@ -443,20 +443,23 @@ class _MoneyPageState extends State<MoneyPage> {
   }
 }
 
-class HomePage extends StatefulWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
   @override
-  State<HomePage> createState()=>_HomePageState();
+  ConsumerState<HomePage> createState()=>_HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends ConsumerState<HomePage> {
   static const tabs=['Work','Accounting'];
   String selected=tabs.first;
   @override
   Widget build(BuildContext context)=>Column(
     crossAxisAlignment:CrossAxisAlignment.stretch,
     children:[
-      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Home',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,fontSize:23,letterSpacing:-.8))),
+      Padding(padding:const EdgeInsets.fromLTRB(16,8,8,4),child:Row(children:[
+        Expanded(child:Text('Home',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,fontSize:23,letterSpacing:-.8))),
+        IconButton(key:const ValueKey('nav-profile'),tooltip:'Settings',onPressed:()=>ref.read(selection.notifier).select(Section.profile),icon:const Icon(Icons.settings_outlined)),
+      ])),
       SectionTabs(tabs,selected,(value)=>setState(()=>selected=value)),
       Expanded(child:SingleChildScrollView(
         key:ValueKey(selected),
