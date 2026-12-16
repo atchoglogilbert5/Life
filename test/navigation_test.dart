@@ -154,7 +154,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
-    await tester.ensureVisible(find.text('Gmail accounts'));
+    await tester.scrollUntilVisible(find.text('Gmail accounts'),-200,scrollable:find.byType(Scrollable).first);
     await tester.tap(find.text('Gmail accounts'));
     await tester.pumpAndSettle();
     expect(find.text('AG5: Inbox sync failed (FolderClosedException)'),findsOneWidget);
