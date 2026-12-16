@@ -132,6 +132,29 @@ void main() {
     expect(displayMode.value,ThemeMode.dark);
   });
 
+  testWidgets('Schedule refresh and account-specific inbox errors', (tester) async {
+    messenger.setMockMethodCallHandler(mail,(call) async => call.method=='diagnostics'?[]:[
+      {'email':'atchoglogilbert5@gmail.com','active':true,'oauth':true,'jobs':[]},
+      {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'jobs':[]},
+    ]);
+    messenger.setMockMethodCallHandler(calendar,(call) async => [
+      {'email':'atchoglogilbert5@gmail.com','messages':[],'error':'Inbox sync failed (FolderClosedException)','syncedAt':0},
+      {'email':'atchoglogilbert4@gmail.com','messages':[],'error':'','syncedAt':1},
+    ]);
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    expect(find.text('Error'),findsOneWidget);
+    expect(find.text('Sending'),findsOneWidget);
+    expect(find.text('Inbox sync failed (FolderClosedException)'),findsNothing);
+    await tester.ensureVisible(find.byTooltip('Refresh schedule'));
+    await tester.tap(find.byTooltip('Refresh schedule'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Gmail accounts'));
+    await tester.tap(find.text('Gmail accounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('AG5: Inbox sync failed (FolderClosedException)'),findsOneWidget);
+  });
+
   test('Inbox shift confirmation, possible offer, cancellation and payment todos', () {
     final date=DateTime(2026,12,16,12);
     InboxMail row(String subject,String body,{int hours=0})=>InboxMail('demo@example.org','work@example.org','MKS',subject,body,date.add(Duration(hours:hours)));
