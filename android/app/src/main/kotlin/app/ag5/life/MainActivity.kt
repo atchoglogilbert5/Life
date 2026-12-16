@@ -28,11 +28,13 @@ import javax.mail.*
 import javax.mail.internet.*
 
 private fun googleFailure(e: Exception): String {
-    val code = (e as? ApiException)?.statusCode ?: (e.cause as? ApiException)?.statusCode
+    val api = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<ApiException>().firstOrNull()
+    val code = api?.statusCode
     return when (code) {
         7 -> "Google is offline. Check your connection and retry."
-        10 -> "Google rejected this app configuration (10). Check the Android OAuth client and signing certificate."
-        16, 12501 -> "Google authorization cancelled."
+        10 -> "Google rejected the Android OAuth client (10). Register app.ag5.life with this release signing SHA-1: 99:AD:D1:6A:B5:80:76:4A:65:A6:09:77:08:53:8D:E5:AD:6F:7B:42."
+        16, 12501 -> "Google authorization cancelled ($code)."
+        12500 -> "Google sign-in failed (12500). Check the OAuth consent screen and test-user access."
         4 -> "Sign into Google on this phone, then reconnect."
         else -> "Google authorization failed (${code ?: e.javaClass.simpleName}). Check the OAuth client and consent settings."
     }
@@ -46,6 +48,7 @@ private fun requestFor(email: String) = AuthorizationRequest.builder()
 
 private fun tokenFor(c: Context, email: String): String {
     val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
+    require(!result.hasResolution() && result.grantedScopes.contains(gmailScope)) { "Gmail authorization must be renewed in Profile." }
     return requireNotNull(result.accessToken) { "Reconnect Google to renew access." }
 }
 
@@ -80,16 +83,21 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if (pending == null || requestCode !in listOf(8101, 8102)) return
-        if (resultCode != Activity.RESULT_OK || data == null) return failLogin("Google authorization cancelled. Try again when ready.")
         if (requestCode == 8101) {
+            if (resultCode != Activity.RESULT_OK || data == null) return failLogin("Google account selection cancelled ($resultCode).")
             val email = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            if (email.isNullOrBlank() || data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) != "com.google") return failLogin("Choose a Google account on this device.")
+            val type = data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE)
+            if (email.isNullOrBlank() || (type != null && type != "com.google")) return failLogin("No Google account returned by the account picker.")
             selectedEmail = email
-            authorizeGoogle(email)
+            try { authorizeGoogle(email) } catch (e:Exception) { failLogin(googleFailure(e)) }
             return
         }
+        // Google may attach a useful ApiException status even to a cancelled result.
+        if (data == null) return failLogin("Google consent returned no result ($resultCode). Check OAuth registration and consent.")
         try {
-            connected(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data))
+            val grant = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data)
+            if (resultCode != Activity.RESULT_OK) return failLogin("Google consent did not complete ($resultCode).")
+            connected(grant)
         } catch (e:Exception) { failLogin(googleFailure(e)) }
     }
 
