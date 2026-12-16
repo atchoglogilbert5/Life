@@ -56,7 +56,7 @@ class ShiftMail {
 
   String get hours {
     final text=dayDetails;
-    final range=RegExp(r'\b([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*(?:uhr)?\s*(?:–|—|-|bis|to)\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*(?:uhr|h\b)?',caseSensitive:false);
+    final range=RegExp(r'\b(2[0-3]|[01]?\d)(?:[:.]([0-5]\d))?\s*(?:uhr)?\s*(?:–|—|-|bis|to)\s*(2[0-3]|[01]?\d)(?:[:.]([0-5]\d))?\s*(?:uhr|h\b)?',caseSensitive:false);
     for(final m in range.allMatches(text)){
       if(m[2]==null && m[4]==null && !RegExp(r'uhr|\bh\b',caseSensitive:false).hasMatch(m[0]!))continue;
       if(RegExp(r'^\d{1,2}\.\d{2}\.\d',caseSensitive:false).hasMatch(text.substring(m.start)))continue;
