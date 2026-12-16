@@ -214,6 +214,8 @@ class MainActivity : FlutterActivity() {
 
 private object Mail {
     private val lock = Any()
+    private val sendingActivity=java.util.concurrent.ConcurrentHashMap<String,String>()
+    private val inboxActivity=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var storage: android.content.SharedPreferences? = null
     private fun prefs(c: Context) = storage ?: EncryptedSharedPreferences.create(
         c, "ops_mail", MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
@@ -401,7 +403,10 @@ private object Mail {
     fun calendar(c: Context, sync: Boolean): List<Map<String, Any>> {
         val emails=transaction(c){root->root.keys().asSequence().filter{root.getJSONObject(it).optBoolean("oauth")}.toList()}
         if(sync && emails.isNotEmpty()) {
-            val jobs=emails.map { email -> java.util.concurrent.Callable { scanInbox(c,email) } }
+            val jobs=emails.map { email -> java.util.concurrent.Callable {
+                inboxActivity.add(email)
+                try { scanInbox(c,email) } finally { inboxActivity.remove(email) }
+            } }
             val futures=inboxWorkers.invokeAll(jobs,95,TimeUnit.SECONDS)
             for((index,future) in futures.withIndex()) {
                 if(future.isCancelled)saveCalendarError(c,emails[index],"Inbox scan timed out. Cached messages retained; tap Retry.")
@@ -525,6 +530,7 @@ private object Mail {
                 val jobs = a.getJSONObject("jobs")
                 mapOf("email" to address,"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
                     "lastError" to a.optString("lastError"),"lastErrorAt" to a.optLong("lastErrorAt"),
+                    "sendingActivity" to sendingActivity[address].orEmpty(),"checkingInbox" to inboxActivity.contains(address),
                     "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),
                     "jobs" to jobs.keys().asSequence().map { id ->
                         val j = jobs.getJSONObject(id)
@@ -555,9 +561,11 @@ private object Mail {
             val pending = jobs.keys().asSequence().filter { jobs.getJSONObject(it).getString("status")=="Queued" }.toList()
             if (pending.isEmpty()) continue
             var stage = "Google authorization"
+            if(sendingActivity.putIfAbsent(email,"Authorizing Gmail")!=null)continue
             try {
                 val secret = tokenFor(c,email)
                 stage = "SMTP connection"
+                sendingActivity[email]="Connecting to Gmail SMTP"
                 val session = session()
                 session.getTransport("smtps").use { smtp ->
                     smtp.connect("smtp.gmail.com",465,email,secret)
@@ -587,6 +595,7 @@ private object Mail {
                             } else null
                         }
                         if (claimed == null) continue
+                        sendingActivity[email]="Sending to ${job.getString("to")} — ${job.getString("subject")}"
                         val status = try {
                             smtp.sendMessage(message,message.allRecipients)
                             "Sent"
@@ -611,6 +620,8 @@ private object Mail {
                 val detail = if(stage == "Google authorization") googleFailure(e) else "$stage failed (${e.javaClass.simpleName}). Check connection and retry."
                 recordError(c,email,detail)
                 // Connection failed before claiming. Periodic work retries queued items.
+            } finally {
+                sendingActivity.remove(email)
             }
         }
     }
