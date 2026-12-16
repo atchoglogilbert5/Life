@@ -440,7 +440,7 @@ class _ApplicationsState extends State<Applications> {
   }
 
   Future<void> compose(String email) async {
-    const fields = {'to':'Recipient email','subject':'Subject','body':'Application message'};
+    const fields = {'company':'Target company (optional)','to':'Recipient email','subject':'Subject','body':'Application message'};
     final values = <String,dynamic>{'email':email};
     final ok = await showDialog<bool>(context: context,builder: (context) => EditorPage(
       title: const Text('New application'),
@@ -565,6 +565,22 @@ class _ApplicationsState extends State<Applications> {
     if(mounted) await run('list');
   }
 
+  Widget applicationPreview(Map application,{required bool current}){
+    final company=application['company']?.toString().trim()??'';
+    final recipient=application['recipient']?.toString()??'';
+    final domain=recipient.contains('@')?recipient.split('@').last:'';
+    final target=company.isNotEmpty?company:domain.isNotEmpty?'$domain (recipient domain; company not recorded)':'Company not recorded';
+    return Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(target,style:const TextStyle(fontWeight:FontWeight.w600)),
+      const SizedBox(height:4),
+      SelectableText(recipient),
+      const SizedBox(height:4),
+      Text(application['subject']?.toString()??''),
+      if(!current)const Text('Sent',style:TextStyle(color:Color(0xff47cf89),fontSize:12)),
+      ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Application message',style:TextStyle(fontSize:13)),children:[SelectableText(application['body']?.toString()??'')]),
+    ])));
+  }
+
   Future<void> accountStatusPopup(dynamic a) async {
     final String email=a['email'];
     final active=a['active']==true;
@@ -577,6 +593,8 @@ class _ApplicationsState extends State<Applications> {
         final sending=activity['sending'] as String? ?? '';
         final checking=activity['checkingInbox']==true;
         final status=activity.isEmpty?'Live activity unavailable':sending.isNotEmpty?sending:checking?'Checking Gmail inbox':(activity['active']==true?'Enabled — idle':'Sending paused');
+        final current=activity['currentApplication'] as Map? ?? {};
+        final recent=activity['recentApplications'] as List? ?? [];
         final jobs=a['jobs'] as List? ?? [];
         final queued=activity['queued']??jobs.where((j)=>j['status']=='Queued').length;
         final liveError=activity['error'] as String? ?? '';
@@ -594,6 +612,16 @@ class _ApplicationsState extends State<Applications> {
           const SizedBox(height:12),
           Text('Queued: $queued'),
           Text("Sent this session: ${activity['sent']??a['sessionSent']??0}"),
+          if(current.isNotEmpty)...[
+            const SizedBox(height:12),
+            const Text('Current application',style:TextStyle(fontWeight:FontWeight.w600)),
+            applicationPreview(current,current:true),
+          ],
+          if(recent.isNotEmpty)...[
+            const SizedBox(height:12),
+            const Text('Recently sent',style:TextStyle(fontWeight:FontWeight.w600)),
+            for(final item in recent.whereType<Map>())applicationPreview(item,current:false),
+          ],
         ]);
       }),
       actionsPadding:const EdgeInsets.fromLTRB(6,0,6,8),
