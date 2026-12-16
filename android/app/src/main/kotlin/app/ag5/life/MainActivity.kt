@@ -4,8 +4,9 @@ import android.content.Context
 import android.content.Intent
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.ConnectionResult
-import java.net.URL
-import javax.net.ssl.HttpsURLConnection
+import android.accounts.AccountManager
+import android.app.Activity
+import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.common.api.ApiException
 import android.accounts.Account
 import com.google.android.gms.auth.api.identity.Identity
@@ -37,26 +38,11 @@ private fun googleFailure(e: Exception): String {
     }
 }
 
-private fun requestFor(email: String? = null) = AuthorizationRequest.builder()
-    .apply { if (email != null) setAccount(Account(email, "com.google")) }
-    .setRequestedScopes(listOf(Scope("openid"),Scope("https://www.googleapis.com/auth/userinfo.email"),Scope("https://mail.google.com/")))
+private const val gmailScope = "https://mail.google.com/"
+private fun requestFor(email: String) = AuthorizationRequest.builder()
+    .setAccount(Account(email, "com.google"))
+    .setRequestedScopes(listOf(Scope(gmailScope)))
     .build()
-
-// Resolve the identity associated with the grant, never a manually entered address.
-private fun grantedEmail(token:String):String {
-    val connection = URL("https://openidconnect.googleapis.com/v1/userinfo").openConnection() as HttpsURLConnection
-    try {
-        connection.instanceFollowRedirects = false
-        connection.connectTimeout = 15000
-        connection.readTimeout = 15000
-        connection.setRequestProperty("Authorization","Bearer $token")
-        require(connection.responseCode == 200) { "Google could not verify the account. Grant email access and retry." }
-        val info = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        val address = info.optString("email")
-        require(info.optBoolean("email_verified") && address.isNotBlank()) { "Google did not return a verified address." }
-        return address
-    } finally { connection.disconnect() }
-}
 
 private fun tokenFor(c: Context, email: String): String {
     val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
@@ -65,19 +51,23 @@ private fun tokenFor(c: Context, email: String): String {
 
 class MainActivity : FlutterActivity() {
     private var pending: MethodChannel.Result? = null
+    private var selectedEmail: String? = null
 
     private fun failLogin(message: String = "Google could not connect. Check Google Play services and the Android OAuth registration.") {
         pending?.error("oauth",message,null)
         pending = null
+        selectedEmail = null
     }
 
-    private fun connected(token: String?) {
+    private fun connected(grant: AuthorizationResult) {
         val reply = pending ?: return
-        if (token.isNullOrBlank()) return failLogin()
+        val token = grant.accessToken
+        val email = selectedEmail ?: return failLogin("Select a Google account and retry.")
+        if (token.isNullOrBlank() || !grant.grantedScopes.contains(gmailScope)) return failLogin("Gmail permission was not granted. Reconnect and allow Gmail access.")
+        selectedEmail = null
         pending = null
         executor.execute {
             try {
-                val email = grantedEmail(token)
                 val data = Mail.command(applicationContext,"oauth",mapOf("email" to email),token)
                 runOnUiThread { reply.success(data) }
             } catch (e:Exception) {
@@ -89,10 +79,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if (requestCode != 8102 || pending == null) return
-        if (data == null) return failLogin("Google returned no consent result. Check Google Play services and the app’s OAuth registration.")
+        if (pending == null || requestCode !in listOf(8101, 8102)) return
+        if (resultCode != Activity.RESULT_OK || data == null) return failLogin("Google authorization cancelled. Try again when ready.")
+        if (requestCode == 8101) {
+            val email = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (email.isNullOrBlank() || data.getStringExtra(AccountManager.KEY_ACCOUNT_TYPE) != "com.google") return failLogin("Choose a Google account on this device.")
+            selectedEmail = email
+            authorizeGoogle(email)
+            return
+        }
         try {
-            connected(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data).accessToken)
+            connected(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data))
         } catch (e:Exception) { failLogin(googleFailure(e)) }
     }
 
@@ -102,12 +99,16 @@ class MainActivity : FlutterActivity() {
         if (status != ConnectionResult.SUCCESS) {
             return failLogin("Google Play services unavailable ($status). Enable or update Google Play services.")
         }
-        Identity.getAuthorizationClient(this).authorize(requestFor())
+        startActivityForResult(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null),8101)
+    }
+
+    private fun authorizeGoogle(email: String) {
+        Identity.getAuthorizationClient(this).authorize(requestFor(email))
             .addOnSuccessListener { result ->
                 try {
                     if (result.hasResolution()) {
                         startIntentSenderForResult(result.pendingIntent!!.intentSender,8102,null,0,0,0)
-                    } else connected(result.accessToken)
+                    } else connected(result)
                 } catch (e:Exception) { failLogin(googleFailure(e)) }
             }.addOnFailureListener { failLogin(googleFailure(it)) }
              .addOnCanceledListener { failLogin("Google authorization did not finish.") }
@@ -169,6 +170,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        if (pending != null) failLogin("Google authorization interrupted. Reopen Profile and retry.")
         executor.shutdown()
         super.onDestroy()
     }
@@ -219,9 +221,9 @@ private object Mail {
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
         fun field(k: String) = (args[k] as? String).orEmpty().trim()
         val email = field("email").lowercase()
-        if (method in listOf("oauth","test","inbox")) {
-            val secret = if (method == "oauth") requireNotNull(authorizedToken) { "Reconnect Google." }
-            else try { tokenFor(c,email) } catch(e:Exception) {
+        if (method == "oauth") require(!authorizedToken.isNullOrBlank()) { "Reconnect Google." }
+        if (method in listOf("test","inbox")) {
+            val secret = try { tokenFor(c,email) } catch(e:Exception) {
                 throw IllegalArgumentException(googleFailure(e))
             }
             var stage = "Inbox (IMAP)"
@@ -261,7 +263,7 @@ private object Mail {
                 "oauth" -> {
                     val linked = account ?: JSONObject().put("active",false).put("jobs",JSONObject())
                     linked.remove("secret")
-                    root.put(email,linked.put("oauth",true))
+                    root.put(email,linked.put("oauth",true).put("active",false))
                 }
                 "remove" -> root.remove(email)
                 "toggle" -> account!!.put("active",args["active"] as Boolean)
