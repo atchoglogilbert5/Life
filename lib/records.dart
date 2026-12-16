@@ -63,6 +63,7 @@ class RecordsPage extends ConsumerStatefulWidget {
 class _RecordsPageState extends ConsumerState<RecordsPage> {
   List<Map<String, String>> records = [];
   bool loaded = false;
+  bool refreshing=false;
   String? error;
   String? filterDate;
   String tab = 'All';
@@ -72,6 +73,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
 
   @override
   void dispose() {
+    if(income) inboxSync.removeListener(inboxChanged);
     pager.dispose();
     super.dispose();
   }
@@ -90,10 +92,15 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   @override
   void initState() {
     super.initState();
+    if(income) inboxSync.addListener(inboxChanged);
     load();
   }
 
+  void inboxChanged(){if(mounted)setState((){});}
+
   Future<void> load() async {
+    if(refreshing)return;
+    refreshing=true;
     try {
       final raw = await ref.read(recordsStoreProvider).read(key);
       final list = raw == null ? <Map<String, String>>[] : (jsonDecode(raw) as List)
@@ -101,7 +108,41 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       if (mounted) setState(() { records = list; loaded = true; loadFailed = false; error = null; });
     } catch (_) {
       if (mounted) setState(() { error = 'Unable to load records.'; loaded = true; loadFailed = true; });
-    }
+    } finally {refreshing=false;if(mounted)setState((){});}
+  }
+
+  Future<void> refreshSection() async {
+    if(refreshing)return;
+    setState(()=>refreshing=true);
+    try {
+      final raw=await ref.read(recordsStoreProvider).read(key).timeout(const Duration(seconds:10));
+      final list=raw==null?<Map<String,String>>[]:(jsonDecode(raw) as List).map((e)=>Map<String,String>.from(e as Map)).toList();
+      if(mounted)setState((){records=list;loaded=true;loadFailed=false;error=null;});
+      if(income)await inboxSync.refresh();
+    }catch(e){if(mounted)setState(()=>error='Unable to refresh records (${e.runtimeType}).');}
+    finally{if(mounted)setState(()=>refreshing=false);}
+  }
+
+  List<String> get sectionErrors=>[
+    if(error!=null)error!,
+    if(income && inboxSync.failure!=null)inboxSync.failure!,
+    if(income)...inboxSync.snapshot.errors,
+  ];
+
+  Future<void> showSectionError() async {
+    final retry=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:Text(income?'Accounts Receivable error':'Accounts Payable error'),
+      scrollable:true,content:SelectableText(sectionErrors.join('\n\n')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Close')),
+        TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Retry'))],
+    ));
+    if(retry==true && mounted)await refreshSection();
+  }
+
+  Widget sectionRefreshButton(){
+    if(!loaded||refreshing||(income&&inboxSync.loading))return const SizedBox(width:48,height:48,child:Center(child:SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2))));
+    if(sectionErrors.isNotEmpty)return IconButton(tooltip:income?'AR error':'AP error',onPressed:showSectionError,icon:Icon(Icons.error_outline,color:Theme.of(context).colorScheme.error));
+    return IconButton(tooltip:income?'Refresh AR':'Refresh AP',onPressed:refreshSection,icon:const Icon(Icons.refresh));
   }
 
   Future<void> save(List<Map<String, String>> next) async {
@@ -284,8 +325,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
               if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
             child:Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')])),
         ),
-      if(shift && loaded && !loadFailed && visible.isNotEmpty) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:OutlinedButton(onPressed:saving?null:()=>edit(),child:const Text('Add shift')))),
-      if (error != null) SliverToBoxAdapter(child:Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
+      if(loaded && !loadFailed && visible.isNotEmpty) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:OutlinedButton(onPressed:saving?null:()=>edit(),child:Text(shift?'Add shift':income?'Add receivable':'Add payable')))),
+      if (shift && error != null) SliverToBoxAdapter(child:Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
       if (loadFailed) SliverToBoxAdapter(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
       else if (visible.isEmpty) SliverToBoxAdapter(child:Padding(padding:EdgeInsets.symmetric(vertical:shift?12:64),child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -314,7 +355,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
         
-        if(!shift) IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
+        if(!shift) sectionRefreshButton(),
       ])),
       if (shift) SectionTabs(pages,pages[page],(name){
         final index = pages.indexOf(name);
