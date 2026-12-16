@@ -36,6 +36,8 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
@@ -59,6 +61,8 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Connect Gmail'), findsNothing);
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Open Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
@@ -80,6 +84,8 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('AG4: SMTP failed (MessagingException)'), findsOneWidget);
     await tester.tap(find.text('Open Profile'));
@@ -99,7 +105,7 @@ void main() {
     expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
   });
 
-  testWidgets('Overview shows one Sent count per Gmail above the calendar', (tester) async {
+  testWidgets('Applications shows one Sent count per Gmail and crawler placeholder', (tester) async {
     messenger.setMockMethodCallHandler(mail, (call) async => [
       {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'jobs':[
         {'id':'1','to':'a@example.org','subject':'A','status':'Sent'},
@@ -108,6 +114,9 @@ void main() {
     ]);
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
+    expect(find.text('Results'), findsOneWidget);
+    await tester.tap(find.text('Applications'));
+    await tester.pumpAndSettle();
     expect(find.text('AG4'), findsOneWidget);
     expect(find.text('AG5'), findsOneWidget);
     expect(find.text('Sent'), findsOneWidget);
@@ -115,9 +124,9 @@ void main() {
     expect(find.text('Review'), findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert4@gmail.com'))).data, '1');
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
-    expect(tester.getTopLeft(find.text('AG4')).dy, lessThan(tester.getTopLeft(find.text('Results')).dy));
-    expect(find.text('Overview'), findsOneWidget);
-    expect(find.text('Work log'), findsOneWidget);
+    expect(find.text('Indeed Crawler'), findsOneWidget);
+    expect(find.text('Calendar'), findsOneWidget);
+    expect(find.text('Work Log'), findsOneWidget);
   });
 
   testWidgets('Compact phone tabs and shift editor', (tester) async {
@@ -126,18 +135,17 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Overview','Work log','Indeed Crawler']) {
+    for (final label in ['Calendar','Applications','Work Log']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Gmail accounts'), findsOneWidget);
     expect(find.text('Results'), findsOneWidget);
-    expect(find.text('Open Profile'), findsOneWidget);
+    expect(find.text('Gmail accounts'), findsNothing);
     expect(find.text('Paid hours'), findsNothing);
-    for (final name in ['Work log']) {
+    for (final name in ['Applications','Work Log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
       await tester.pumpAndSettle();
       final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
-      expect(pager!.page,['Overview','Work log'].indexOf(name).toDouble());
+      expect(pager!.page,['Calendar','Applications','Work Log'].indexOf(name).toDouble());
     }
     expect(find.text('Paid hours'), findsOneWidget);
     expect(find.text('Availability'), findsNothing);
@@ -147,10 +155,11 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Indeed Crawler'));
+    await tester.tap(find.text('Applications'));
     await tester.pumpAndSettle();
-    expect(find.text('No crawler configured yet.'), findsOneWidget);
-    await tester.tap(find.text('Work log'));
+    expect(find.text('Indeed Crawler'), findsOneWidget);
+    expect(find.text('Coming soon'), findsOneWidget);
+    await tester.tap(find.text('Work Log'));
     await tester.pumpAndSettle();
     expect(find.text('Paid hours'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-ar')));
