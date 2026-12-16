@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'design.dart';
 import 'navigation.dart' show selection, Section;
 import 'dart:convert';
@@ -15,12 +16,39 @@ abstract interface class RecordsStore {
 }
 
 class DeviceRecordsStore implements RecordsStore {
-  @override
-  Future<String?> read(String key) => SharedPreferencesAsync().getString(key);
+  static const channel = MethodChannel('ops/progress');
+  static const keys = ['ops_records_v1_shift','ops_records_v1_income','ops_records_v1_obligation','ops_availability_v1','ops.results.v1'];
+  Future<void>? opening;
+
+  Future<void> initialize() => opening ??= migrate();
+
+  Future<void> migrate() async {
+    try {
+      final status=await channel.invokeMapMethod<String,dynamic>('status');
+      if(status?['initialized']==true) return;
+      final old = SharedPreferencesAsync();
+      final values = <String,String?>{};
+      for(final key in keys) {
+        values[key]=await old.getString(key);
+      }
+      await channel.invokeMethod<void>('init',values);
+    } catch (_) {
+      opening=null;
+      rethrow;
+    }
+  }
 
   @override
-  Future<void> write(String key, String value) =>
-      SharedPreferencesAsync().setString(key, value);
+  Future<String?> read(String key) async {
+    await initialize();
+    return channel.invokeMethod<String>('read',{'key':key});
+  }
+
+  @override
+  Future<void> write(String key,String value) async {
+    await initialize();
+    await channel.invokeMethod<void>('write',{'key':key,'value':value});
+  }
 }
 
 final recordsStoreProvider = Provider<RecordsStore>((ref) => DeviceRecordsStore());

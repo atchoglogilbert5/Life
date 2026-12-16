@@ -116,6 +116,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger,"ops/progress").setMethodCallHandler { call, result ->
+            if (call.method=="tokenPage") {
+                try {
+                    val url="https://github.com/settings/personal-access-tokens/new?name=Ops+Backup&contents=write&target_name=atchoglogilbert5"
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                    result.success(null)
+                } catch (_:Exception) { result.error("link","Open GitHub token settings in your browser.",null) }
+                return@setMethodCallHandler
+            }
+            executor.execute {
+                try {
+                    val args=call.arguments as? Map<*,*> ?: emptyMap<String,String>()
+                    val value=if(call.method=="backup" || call.method=="restore") {
+                        Progress.sync(applicationContext,args,call.method=="restore")
+                        null
+                    } else Progress.local(applicationContext,call.method,args)
+                    runOnUiThread { result.success(value) }
+                } catch(e:Exception) {
+                    val reason=if(e is IllegalArgumentException) e.message else "Could not complete the operation. Check storage and network access."
+                    runOnUiThread { result.error("progress",reason,null) }
+                }
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "ops/mail").setMethodCallHandler { call, result ->
             if (call.method == "google") {
                 if (pending != null) {

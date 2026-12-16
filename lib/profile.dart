@@ -1,3 +1,4 @@
+import 'backup.dart';
 import 'package:material_ui/material_ui.dart';
 import 'design.dart';
 import 'shift_tools.dart';
@@ -129,7 +130,7 @@ class _ProfilePageState extends State<ProfilePage> {
         Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(entry.key,style:const TextStyle(color:muted))),Expanded(child:Text(profile?[entry.value]?.toString() ?? '—',textAlign:TextAlign.end))])),
       ])),
       const SizedBox(height:16),
-      if (!configured) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile details will appear when the database is connected.')),
+      const BackupPanel(),
       if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!)),
       if (loading) const Center(child: CircularProgressIndicator())
       else if (configured) TextButton(onPressed: signedIn ? load : signIn, child: Text(signedIn ? 'Refresh profile' : 'Sign in')),
