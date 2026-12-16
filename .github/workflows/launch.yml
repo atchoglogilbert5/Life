@@ -5,6 +5,9 @@ on:
       run:
         required: true
         description: Android build run ID
+      previous:
+        description: Optional previous build run for in-place upgrade testing
+        required: false
 permissions:
   actions: read
   contents: read
@@ -17,6 +20,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
+        if: inputs.previous != ''
+        with:
+          run-id: ${{ inputs.previous }}
+          github-token: ${{ github.token }}
+          name: Ops-apk
+          path: previous
+      - uses: actions/download-artifact@v4
         with:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
@@ -28,7 +38,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install app-release.apk
+            if [ -f previous/app-release.apk ]; then adb install previous/app-release.apk && adb shell am start -W -n app.ag5.life/.MainActivity && sleep 5; fi
+            adb install -r app-release.apk
             adb logcat -c
             adb shell am start -W -n app.ag5.life/.MainActivity
             sleep 12
