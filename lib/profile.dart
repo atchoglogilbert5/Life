@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'design.dart';
+import 'shift_tools.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = String.fromEnvironment('SUPABASE_URL');
@@ -70,7 +72,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final password = TextEditingController();
     final credentials = await showDialog<List<String>>(context: context, builder: (context) => AlertDialog(
       title: const Text('Sign in'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
+      scrollable:true,content: Column(spacing:16,mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
         TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
       ]),
@@ -98,14 +100,24 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      Text('Profile', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface)),
-      const SizedBox(height: 24),
-      Center(child: SizedBox.square(dimension: 104, child: ClipOval(
+      Row(children:[Expanded(child:Text('Profile', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8))),
+        IconButton(tooltip:'Gmail settings',onPressed:()=>openTool(context,const Applications(settings:true)),icon:const Icon(Icons.settings_outlined))]),
+      const SizedBox(height: 18),
+      Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18)),
+      child: Row(children:[SizedBox.square(dimension: 68, child: ClipOval(
         child: photoUrl == null
             ? const ColoredBox(color: Color(0xff222222), child: Icon(Icons.person_outline, size: 48))
             : Image.network(photoUrl!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.person_outline, size: 48)),
-      ))),
+      )),
+      const SizedBox(width:16),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(profile?['full_name']?.toString() ?? 'Personal profile',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:18)),
+        const SizedBox(height:6),const Text('Read only',style:TextStyle(color:muted,fontSize:13))])),
+      ])),
       const SizedBox(height: 24),
+      const Text('PERSONAL DETAILS',style:TextStyle(fontSize:11,color:muted,letterSpacing:1.3,fontWeight:FontWeight.w600)),
+      const SizedBox(height:12),
+      Container(decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16)),child:Column(children:[
       for (final entry in const {
         'Full name': 'full_name',
         'Country': 'country',
@@ -113,10 +125,10 @@ class _ProfilePageState extends State<ProfilePage> {
         'Place of birth': 'place_of_birth',
         'Highest education': 'highest_education',
       }.entries)
-        ListTile(contentPadding: EdgeInsets.zero, title: Text(entry.key), subtitle: Text(profile?[entry.value]?.toString() ?? 'Not available')),
-      const Divider(),
-      const Text('Profile information is read-only and managed externally.'),
-      if (!configured) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile database is not configured in this build.')),
+        Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(entry.key,style:const TextStyle(color:muted))),Expanded(child:Text(profile?[entry.value]?.toString() ?? '—',textAlign:TextAlign.end))])),
+      ])),
+      const SizedBox(height:16),
+      if (!configured) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Profile details will appear when the database is connected.')),
       if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!)),
       if (loading) const Center(child: CircularProgressIndicator())
       else if (configured) TextButton(onPressed: signedIn ? load : signIn, child: Text(signedIn ? 'Refresh profile' : 'Sign in')),

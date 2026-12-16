@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'design.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -85,7 +86,7 @@ class _ResultsState extends State<Results> {
   Widget build(BuildContext context) {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
-    return Scaffold(appBar: AppBar(title: const Text('Results')),body: marks == null
+    return Scaffold(body: marks == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
       : ListView(padding: const EdgeInsets.all(16),children: [
         Row(children: [
@@ -179,16 +180,16 @@ class _ApplicationsState extends State<Applications> {
     final fields = connect ? {'email':'Gmail address','password':'Google app password'} :
       {'to':'Recipient email','subject':'Subject','body':'Application message'};
     final values = <String,dynamic>{'email':email};
-    final ok = await showDialog<bool>(context: context,builder: (context) => AlertDialog(
-      title: Text(connect ? 'Connect Gmail' : 'From $email'),
-      scrollable: true,
-      content: Column(mainAxisSize: MainAxisSize.min,children: [
+    final ok = await showDialog<bool>(context: context,builder: (context) => EditorPage(
+      title: Text(connect ? 'App password' : 'New application'),
+      content: SingleChildScrollView(child:Column(spacing:18,crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize: MainAxisSize.min,children: [
+        if(!connect) Text('From $email'),
         if (connect) const Text('Use a 16-character app password from Google Account → Security → 2-Step Verification. Never enter your normal password.'),
         for (final f in fields.entries) TextField(decoration: InputDecoration(labelText:f.value),
           obscureText: f.key=='password', autocorrect: false,enableSuggestions: false,
           maxLines: f.key=='body' ? 6 : 1,onChanged: (v) => values[f.key]=v),
         if (!connect) const Text('Sends once when applications are enabled for this account.'),
-      ]),
+      ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context),child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context,true),child: Text(connect ? 'Connect' : 'Queue application')),
@@ -198,7 +199,7 @@ class _ApplicationsState extends State<Applications> {
 
   Future<void> remove(String email) async {
     final ok = await showDialog<bool>(context: context,builder: (context) => AlertDialog(
-      title: Text('Disconnect $email?'),content: const Text('Deletes its local queue and history. Revoke the app password in Google Account.'),
+      title: Text('Disconnect $email?'),content: const Text('Deletes its local queue and history. You can revoke access in your Google Account.'),
       actions: [TextButton(onPressed: () => Navigator.pop(context),child: const Text('Cancel')),
         TextButton(onPressed: () => Navigator.pop(context,true),child: const Text('Disconnect'))]));
     if (ok==true) await run('remove',{'email':email});
@@ -223,19 +224,22 @@ class _ApplicationsState extends State<Applications> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.settings ? 'Settings · Gmail' : 'Applications')),
+    appBar: widget.settings ? AppBar(title: const Text('Gmail accounts')) : null,
     body: ListView(padding: const EdgeInsets.all(16),children: [
-      Text(widget.settings ? 'Connect accounts for reading and sending. New accounts start paused. Reconnect the same address to update its password.'
+      if(widget.settings) const Caption('Google access'),
+      if(widget.settings) const SizedBox(height:10),
+      Text(widget.settings ? 'Choose a Google account to read mail and send applications. Gmail requires full mail access for IMAP and SMTP. Sending starts paused.'
         : 'Enabled accounts send queued applications in the background. Pausing stops new sends and keeps inbox access. A message already sending may finish.'),
       const SizedBox(height:16),
       FilledButton(onPressed: busy ? null : () async {
         if (widget.settings) {
-          await compose();
+          await run('google');
         } else {
           await openTool(context,const Applications(settings:true));
           await run('list');
         }
-      },child: Text(widget.settings ? 'Connect Gmail' : 'Manage Gmail accounts')),
+      },child: Text(widget.settings ? 'Continue with Google' : 'Manage Gmail accounts')),
+      if(widget.settings) TextButton(onPressed:busy?null:()=>compose(),child:const Text('Use an app password instead')),
       if (busy) const LinearProgressIndicator(),
       if (error!=null) Text(error!,style: TextStyle(color:Theme.of(context).colorScheme.error)),
       for (final a in accounts) account(a),

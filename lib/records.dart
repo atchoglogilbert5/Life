@@ -1,3 +1,4 @@
+import 'design.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,6 +36,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   bool loaded = false;
   String? error;
   String? filterDate;
+  String tab = 'All';
   String obligationFilter = 'All';
   bool saving = false;
   bool loadFailed = false;
@@ -141,20 +143,30 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final form = GlobalKey<FormState>();
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
-        title: Text(index == null ? 'New record' : 'Edit record'),
-        content: SizedBox(width: 440, child: SingleChildScrollView(child: Form(
+      builder: (context) => StatefulBuilder(builder: (context, update) => EditorPage(
+        title: Text("${index == null ? 'New' : 'Edit'} ${shift ? 'shift' : income ? 'receivable' : 'payable'}"),
+        content: SizedBox(width: double.infinity, child: SingleChildScrollView(child: Form(
           key: form,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: Column(spacing:18,crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize: MainAxisSize.min, children: [
+            const Caption('Details'),
             TextFormField(controller: fields['name'], decoration: InputDecoration(labelText: shift ? 'Company / employer' : 'Name / counterparty'), validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null),
             DropdownButtonFormField<String>(initialValue: type, decoration: const InputDecoration(labelText: 'Type'), items: types.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => type = v!)),
-            TextFormField(controller: fields['date'], decoration: InputDecoration(labelText: shift ? 'Date (YYYY-MM-DD)' : 'Due date (YYYY-MM-DD)'), validator: (v) {
+            TextFormField(controller: fields['date'], readOnly:true,onTap:() async {
+              final day=await showDatePicker(context:context,initialDate:DateTime.tryParse(fields['date']!.text)??DateTime.now(),firstDate:DateTime(1),lastDate:DateTime(9999,12,31));
+              if(day!=null && context.mounted) fields['date']!.text=dateString(day);
+            },decoration: InputDecoration(suffixIcon:const Icon(Icons.calendar_today_outlined,size:18),labelText: shift ? 'Shift date' : 'Due date'), validator: (v) {
               final s = v ?? '';
               final d = DateTime.tryParse(s);
               return RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s) && d != null && d.toIso8601String().startsWith(s) ? null : 'Use a valid YYYY-MM-DD date';
             }),
             if (shift) ...[
-              for (final k in ['start', 'end']) TextFormField(controller: fields[k], decoration: InputDecoration(labelText: '${k == 'start' ? 'Start' : 'End'} (HH:MM)'), validator: (v) => minutes(v ?? '') == null ? 'Use HH:MM' : null),
+              Row(spacing:12,children:[for(final k in ['start','end']) Expanded(child:TextFormField(
+                controller:fields[k],readOnly:true,onTap:() async {
+                  final n=minutes(fields[k]!.text)??(k=='start'?540:1020);
+                  final t=await showTimePicker(context:context,initialTime:TimeOfDay(hour:n~/60,minute:n%60));
+                  if(t!=null && context.mounted) fields[k]!.text="${t.hour.toString().padLeft(2,'0')}:${t.minute.toString().padLeft(2,'0')}";
+                },decoration:InputDecoration(labelText:k=='start'?'Start':'End',hintText:'00:00',suffixIcon:const Icon(Icons.schedule,size:18)),
+                validator:(v)=>minutes(v??'')==null?'Select time':null)))]),
               TextFormField(controller: fields['breaks'], decoration: const InputDecoration(labelText: 'Unpaid break (minutes)'), keyboardType: TextInputType.number, validator: (v) {
                 final b = int.tryParse(v ?? '');
                 final a = minutes(fields['start']!.text);
@@ -164,6 +176,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
                 }
                 return null;
               }),
+              const Caption('Compensation'),
               TextFormField(controller: fields['wage'], decoration: const InputDecoration(labelText: 'Hourly gross wage (€)', helperText: 'Leave blank for a fixed payment'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
                 if (v == null || v.trim().isEmpty) return null;
                 final n = money(v);
@@ -176,6 +189,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
               final n = double.tryParse(v.replaceAll(',', '.'));
               return n == null || !n.isFinite || n < 0 ? 'Enter a valid amount' : null;
             }),
+            const Caption('Tracking'),
             DropdownButtonFormField<String>(initialValue: status, decoration: const InputDecoration(labelText: 'Status'), items: statuses.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => status = v!)),
             DropdownButtonFormField<String>(initialValue: priority, decoration: const InputDecoration(labelText: 'Urgency'), items: priorities.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => priority = v!)),
             TextFormField(controller: fields['notes'], decoration: const InputDecoration(labelText: 'Notes / reference'), maxLines: 3),
@@ -216,7 +230,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   @override
   Widget build(BuildContext context) {
     const legalTypes = ['Legal', 'Compliance', 'Tax', 'Insurance', 'Contract', 'Dispute', 'Claim', 'Correspondence', 'Registration'];
-    final visible = records.asMap().entries.where((e) => (!shift || filterDate == null || e.value['date'] == filterDate) && (shift || income || obligationFilter == 'All' || (obligationFilter == 'Legal & Compliance' ? legalTypes.contains(e.value['type']) : !legalTypes.contains(e.value['type'])))).toList()
+    final visible = records.asMap().entries.where((e) => (!income || tab=='All' || (tab=='Received' ? e.value['status']=='Done' : e.value['status']!='Done')) && (!shift || filterDate == null || e.value['date'] == filterDate) && (shift || income || obligationFilter == 'All' || (obligationFilter == 'Legal & Compliance' ? legalTypes.contains(e.value['type']) : !legalTypes.contains(e.value['type'])))).toList()
       ..sort((a, b) => (b.value['date'] ?? '').compareTo(a.value['date'] ?? ''));
     final completed = visible.map((e) => e.value).where((r) => r['status'] == 'Completed');
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
@@ -224,44 +238,53 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-        Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Theme.of(context).colorScheme.onSurface))),
+        Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
         if (shift) IconButton(tooltip: 'Settings', onPressed: () => openTool(context, const Applications(settings: true)), icon: const Icon(Icons.settings_outlined)),
-        IconButton(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
+        if (!shift || tab=='All') IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
-      if (shift) ...[
-        Wrap(alignment: WrapAlignment.spaceEvenly, children: [
-          TextButton(onPressed: () => openTool(context, const Applications()), child: const Text('Applications')),
-          TextButton(onPressed: loaded ? () => openTool(context, Results(shifts: records)) : null, child: const Text('Results')),
-        ]),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AvailabilityPage())), child: const Text('Availability & blockers')))),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
-          Expanded(child: Text(filterDate ?? 'All dates')),
-          IconButton(tooltip: 'Choose calendar date', onPressed: chooseDate, icon: const Icon(Icons.calendar_today_outlined)),
-          if (filterDate != null) IconButton(tooltip: 'Show all dates', onPressed: () => setState(() => filterDate = null), icon: const Icon(Icons.clear)),
+      SectionTabs(shift ? const ['All','Applications','Results','Availability'] :
+        income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
+        shift || income ? tab : obligationFilter,(value)=>setState((){
+          if(shift || income){tab=value;}else{obligationFilter=value;}
+        })),
+      if(shift && tab!='All') Expanded(child:switch(tab){
+        'Applications'=>const Applications(),
+        'Results'=>loaded && !loadFailed ? Results(shifts:records) : Center(child:Text(error??'Loading shifts�')),
+        _=>const AvailabilityPage(),
+      }) else ...[
+      if(shift) Container(
+        padding:const EdgeInsets.fromLTRB(16,6,16,18),margin:const EdgeInsets.symmetric(horizontal:16),
+        decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16),border:Border.all(color:edge)),
+        child:Column(children:[
+          Row(children:[const Expanded(child:Caption('Completed shifts')),
+            TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
+            if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
+          const Divider(height:18,color:edge),
+          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','�${gross.toStringAsFixed(2)}'),Metric('Unpaid / part','$unpaid')]),
         ])),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Paid hours worked: ${(total / 60).toStringAsFixed(2)} h\nGross earnings: €${gross.toStringAsFixed(2)} · ${unpaid.toString()} not fully paid')),
-      ],
-      if (!shift && !income) Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Wrap(spacing: 8, children: [
-          for (final item in ['All', 'Payments', 'Legal & Compliance'])
-            ChoiceChip(label: Text(item), selected: obligationFilter == item, onSelected: (_) => setState(() => obligationFilter = item)),
-        ]),
-      ),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
-      else if (visible.isEmpty) const Expanded(child: Center(child: Text('No records yet.')))
+      else if (visible.isEmpty) Expanded(child:Center(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Icon(shift?Icons.event_available_outlined:Icons.receipt_long_outlined,size:36,color:muted),
+        const SizedBox(height:14),
+        Text(shift?'No shifts scheduled':income?'No receivables':'No payables',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
+        const SizedBox(height:6),
+        Text(records.isEmpty?'Add your first entry to get started.':'No entries match this filter.',style:const TextStyle(color:muted,fontSize:13)),
+        const SizedBox(height:16),
+        OutlinedButton.icon(onPressed:saving?null:()=>edit(),icon:const Icon(Icons.add,size:18),label:Text(shift?'Add shift':income?'Add receivable':'Add payable')),
+      ])))))
       else Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (context, i) {
         final index = visible[i].key;
         final r = visible[i].value;
-        return ListTile(
+        return Card(color:panel,margin:const EdgeInsets.fromLTRB(16,10,16,0),child:ListTile(
           title: Text(r['name'] ?? ''),
           subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(paidMinutes(r) / 60).toStringAsFixed(2)} paid h", if (shift && earnings(r) != null) '€${earnings(r)!.toStringAsFixed(2)} gross', if (shift) r['payment'] ?? 'Unpaid', if (!shift && (r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status'], if (r['priority'] != null && r['priority'] != 'Normal') r['priority']].whereType<String>().join(' · ')),
           onTap: saving ? null : () => edit(index),
           trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: saving ? null : () => remove(index)),
-        );
+        ));
       })),
+      ],
     ]);
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'design.dart';
 import 'records.dart';
 
 class AvailabilityPage extends ConsumerStatefulWidget {
@@ -64,9 +65,9 @@ class _AvailabilityPageState extends ConsumerState<AvailabilityPage> {
     var kind = old?['kind'] as String? ?? 'Free';
     var urgency = old?['urgency'] as String? ?? 'Normal';
     final label = TextEditingController(text: old?['label'] ?? '');
-    final result = await showDialog<Map<String, dynamic>>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => AlertDialog(
+    final result = await showDialog<Map<String, dynamic>>(context: context, builder: (context) => StatefulBuilder(builder: (context, update) => EditorPage(
       title: Text(index == null ? 'New availability' : 'Edit availability'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, spacing:14, children: [
         TextField(controller: label, decoration: const InputDecoration(labelText: 'Name / reason (optional)')),
         DropdownButtonFormField<String>(initialValue: kind, decoration: const InputDecoration(labelText: 'Type'), items: const ['Free', 'Blocked'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => kind = v!)),
         TextButton(onPressed: () async {
@@ -112,13 +113,13 @@ class _AvailabilityPageState extends ConsumerState<AvailabilityPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Availability & blockers')),
+    backgroundColor: Colors.transparent,
+    appBar: null,
     body: SafeArea(child: Column(children: [
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (!loaded) Expanded(child: Center(child: error == null ? const CircularProgressIndicator() : TextButton(onPressed: load, child: const Text('Retry'))))
       else ...[
-        TextButton(onPressed: saving ? null : () => edit(), child: const Text('Add date range')),
+        FilledButton.icon(onPressed: saving ? null : () => edit(),icon:const Icon(Icons.add), label: const Text('Add date range')),
         if (entries.isEmpty) const Expanded(child: Center(child: Text('No availability or blockers set.')))
         else Expanded(child: ListView.builder(itemCount: entries.length, itemBuilder: (context, i) {
           final e = entries[i];

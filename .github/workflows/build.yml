@@ -24,8 +24,17 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: Restore Android signing key
+        if: github.event_name != 'pull_request'
+        env:
+          SIGNING_KEY: ${{ secrets.OPS_ANDROID_KEY }}
+        run: |
+          umask 077
+          echo "$SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/ops.p12"
+          test -s "$RUNNER_TEMP/ops.p12"
       - name: Build Android APK
         env:
+          OPS_PASS: ${{ secrets.OPS_ANDROID_PASS }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: |

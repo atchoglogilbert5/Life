@@ -1,6 +1,13 @@
 package app.ag5.life
 
 import android.content.Context
+import android.content.Intent
+import android.accounts.Account
+import android.accounts.AccountManager
+import com.google.android.gms.auth.api.identity.Authorization
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.work.*
@@ -15,12 +22,77 @@ import java.util.concurrent.TimeUnit
 import javax.mail.*
 import javax.mail.internet.*
 
+private fun requestFor(email: String) = AuthorizationRequest.builder()
+    .setAccount(Account(email, "com.google"))
+    .setRequestedScopes(listOf(Scope("https://mail.google.com/")))
+    .build()
+
+private fun tokenFor(c: Context, email: String): String {
+    val result = Tasks.await(Authorization.getClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
+    return requireNotNull(result.accessToken) { "Reconnect Google to renew access." }
+}
+
 class MainActivity : FlutterActivity() {
+    private var pending: MethodChannel.Result? = null
+    private var selected = ""
+
+    private fun failLogin(message: String = "Google could not connect. Check Google Play services and the Android OAuth registration.") {
+        pending?.error("oauth",message,null)
+        pending = null
+    }
+
+    private fun connected(token: String?) {
+        val reply = pending ?: return
+        if (token.isNullOrBlank()) return failLogin()
+        pending = null
+        val email = selected
+        executor.execute {
+            try {
+                val data = Mail.command(applicationContext,"oauth",mapOf("email" to email))
+                runOnUiThread { reply.success(data) }
+            } catch (_:Exception) {
+                runOnUiThread { reply.error("oauth","Could not save this account.",null) }
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode !in 8101..8102 || pending == null) return
+        if (resultCode != RESULT_OK || data == null) return failLogin("Google connection cancelled.")
+        try {
+            val client = Authorization.getClient(this)
+            if (requestCode == 8102) {
+                connected(client.getAuthorizationResultFromIntent(data).accessToken)
+                return
+            }
+            selected = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) ?: return failLogin()
+            client.authorize(requestFor(selected)).addOnSuccessListener { result ->
+                try {
+                    if (result.hasResolution()) {
+                        startIntentSenderForResult(result.pendingIntent!!.intentSender,8102,null,0,0,0)
+                    } else connected(result.accessToken)
+                } catch (_:Exception) { failLogin() }
+            }.addOnFailureListener { failLogin() }
+        } catch (_:Exception) { failLogin() }
+    }
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "ops/mail").setMethodCallHandler { call, result ->
+            if (call.method == "google") {
+                if (pending != null) {
+                    result.error("busy","Finish the current sign-in first.",null)
+                } else {
+                    pending = result
+                    try {
+                        val chooser = AccountManager.newChooseAccountIntent(null,null,arrayOf("com.google"),null,null,null,null)
+                        startActivityForResult(chooser,8101)
+                    } catch (_:Exception) { failLogin() }
+                }
+                return@setMethodCallHandler
+            }
             executor.execute {
                 try {
                     val data = Mail.command(applicationContext, call.method,
@@ -61,8 +133,9 @@ private object Mail {
         value
     }
 
-    private fun session() = Session.getInstance(Properties().apply {
+    private fun session(oauth: Boolean = false) = Session.getInstance(Properties().apply {
         for (protocol in listOf("imaps", "smtps")) {
+            if (oauth) setProperty("mail.$protocol.auth.mechanisms","XOAUTH2")
             for (key in listOf("connectiontimeout","timeout","writetimeout"))
                 setProperty("mail.$protocol.$key", "20000")
             setProperty("mail.$protocol.ssl.checkserveridentity", "true")
@@ -90,13 +163,15 @@ private object Mail {
         val email = field("email").lowercase()
         val password = field("password").replace(" ", "")
         if (method == "connect" || method == "inbox") {
-            val secret = if (method == "connect") {
+            val saved = transaction(c) { it.optJSONObject(email) }
+            val oauth = method == "inbox" && saved?.optBoolean("oauth") == true
+            val secret = if (oauth) tokenFor(c,email) else if (method == "connect") {
                 require(android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() && password.length == 16) {
                     "Enter an email and a 16-character Google app password."
                 }
                 password
             } else transaction(c) { it.getJSONObject(email).getString("secret") }
-            session().getStore("imaps").use { store ->
+            session(oauth).getStore("imaps").use { store ->
                 store.connect("imap.gmail.com", 993, email, secret)
                 if (method == "inbox") {
                     val folder = store.getFolder("INBOX")
@@ -114,8 +189,13 @@ private object Mail {
         val state = transaction(c) { root ->
             val account = root.optJSONObject(email)
             when(method) {
+                "oauth" -> {
+                    val linked = account ?: JSONObject().put("active",false).put("jobs",JSONObject())
+                    linked.remove("secret")
+                    root.put(email,linked.put("oauth",true))
+                }
                 "connect" -> root.put(email, (account ?: JSONObject().put("active",false)
-                    .put("jobs",JSONObject())).put("secret",password))
+                    .put("jobs",JSONObject())).put("oauth",false).put("secret",password))
                 "remove" -> root.remove(email)
                 "toggle" -> account!!.put("active",args["active"] as Boolean)
                 "cancel" -> {
@@ -169,9 +249,11 @@ private object Mail {
             val pending = jobs.keys().asSequence().filter { jobs.getJSONObject(it).getString("status")=="Queued" }.toList()
             if (pending.isEmpty()) continue
             try {
-                val session = session()
+                val oauth = a.optBoolean("oauth")
+                val secret = if (oauth) tokenFor(c,email) else a.getString("secret")
+                val session = session(oauth)
                 session.getTransport("smtps").use { smtp ->
-                    smtp.connect("smtp.gmail.com",465,email,a.getString("secret"))
+                    smtp.connect("smtp.gmail.com",465,email,secret)
                     for (id in pending) {
                         val job = jobs.getJSONObject(id)
                         val message = MimeMessage(session).apply {

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'design.dart';
 import 'symbol.dart';
 import 'records.dart';
 import 'profile.dart';
@@ -33,7 +34,19 @@ class Life extends StatelessWidget {
     title: 'Ops',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark().copyWith(
-      scaffoldBackgroundColor: Colors.black,
+      scaffoldBackgroundColor: const Color(0xff0b0c0e),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled:true,fillColor:panel, floatingLabelBehavior:FloatingLabelBehavior.always,
+        labelStyle:const TextStyle(color:muted,fontWeight:FontWeight.w500),
+        contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:18),
+        enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:edge)),
+        focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:Colors.white)),
+        border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
+      appBarTheme:const AppBarThemeData(backgroundColor:Color(0xff0b0c0e),centerTitle:false,titleTextStyle:TextStyle(fontFamily:'Inter',fontSize:21,fontWeight:FontWeight.w600,letterSpacing:-0.6)),
+      dividerColor:edge,
+      listTileTheme:const ListTileThemeData(titleTextStyle:TextStyle(fontFamily:'Inter',fontWeight:FontWeight.w600,fontSize:15,color:Colors.white),subtitleTextStyle:TextStyle(fontFamily:'Inter',fontSize:13,height:1.55,color:muted)),
+      filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)))),
+      
       colorScheme: const ColorScheme.dark(
         primary: Colors.white,
         onPrimary: Colors.black,
@@ -43,7 +56,7 @@ class Life extends StatelessWidget {
         onSurface: Colors.white,
       ),
       textTheme: ThemeData.dark().textTheme.apply(
-        bodyColor: Colors.white, displayColor: Colors.white,
+        fontFamily: 'Inter', bodyColor: Colors.white, displayColor: Colors.white,
       ),
     ),
     home: const AnnotatedRegion<SystemUiOverlayStyle>(
@@ -133,7 +146,7 @@ class Shell extends ConsumerWidget {
     }
     final navigation = Container(
       width: wide ? 112 : null,
-      height: wide ? null : 82,
+      height: wide ? null : 76,
       decoration: BoxDecoration(
         border: wide ? const Border(right: line) : const Border(top: line),
       ),
@@ -160,7 +173,7 @@ class Shell extends ConsumerWidget {
                         horizontal: 4,
                         vertical: 6,
                       ),
-                      textStyle: const TextStyle(fontSize: 10, height: 1.15),
+                      textStyle: const TextStyle(fontFamily:'Inter',fontWeight:FontWeight.w500,fontSize: 11, height: 1.2),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -175,7 +188,7 @@ class Shell extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(section.label, textAlign: TextAlign.center, maxLines: 2),
+                        SizedBox(height:30,child:Text(section.label, textAlign: TextAlign.center, maxLines: 2)),
                       ],
                     ),
                   ),
@@ -198,7 +211,7 @@ class Shell extends ConsumerWidget {
         systemStatusBarContrastEnforced: false,
       ),
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: const Color(0xff0b0c0e),
         body: SafeArea(
           child: wide
               ? Row(children: [navigation, page])

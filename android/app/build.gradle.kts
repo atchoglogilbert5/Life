@@ -29,11 +29,20 @@ android {
         versionName = flutter.versionName
     }
 
+    val pass = System.getenv("OPS_PASS")
+    if (!pass.isNullOrBlank()) {
+        signingConfigs.create("ops") {
+            storeFile = file(System.getenv("RUNNER_TEMP") + "/ops.p12")
+            storePassword = pass
+            keyAlias = "ops"
+            keyPassword = pass
+        }
+    }
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (pass.isNullOrBlank()) "debug" else "ops")
         }
     }
 }
@@ -48,6 +57,7 @@ flutter {
     source = "../.."
 }
 dependencies {
+    implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("androidx.security:security-crypto:1.1.0")
     implementation("com.sun.mail:android-mail:1.6.7")
