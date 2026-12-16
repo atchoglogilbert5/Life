@@ -65,7 +65,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   String? error;
   String? filterDate;
   String tab = 'All';
-  static const pages = ['Applications','Results','Work log'];
+  static const pages = ['Overview','Work log'];
   final pager = PageController(keepPage:false);
   int page = 0;
 
@@ -328,9 +328,12 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
-          Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
-          if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records,store:ref.read(recordsStoreProvider)))
-          else Center(child:Text(error??'Loading results…')),
+          Applications(
+            onProfile:()=>ref.read(selection.notifier).select(Section.profile),
+            calendar: loaded && !loadFailed
+                ? Results(shifts:records,store:ref.read(recordsStoreProvider))
+                : Center(child:Text(error??'Loading results…')),
+          ),
           log,
         ],
       ) : log),
