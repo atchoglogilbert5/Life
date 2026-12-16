@@ -47,8 +47,8 @@ private fun requestFor(email: String) = AuthorizationRequest.builder()
     .setRequestedScopes(listOf(Scope(gmailScope)))
     .build()
 
-private fun tokenFor(c: Context, email: String): String {
-    val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
+private fun tokenFor(c: Context, email: String, timeoutSeconds: Long = 45): String {
+    val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), timeoutSeconds, TimeUnit.SECONDS)
     require(!result.hasResolution() && result.grantedScopes.contains(gmailScope)) { "Gmail authorization must be renewed in Profile." }
     return requireNotNull(result.accessToken?.takeIf { it.isNotBlank() }) { "Reconnect Google to renew access." }
 }
@@ -126,6 +126,8 @@ class MainActivity : FlutterActivity() {
     }
     private val executor = Executors.newSingleThreadExecutor()
     private val calendarExecutor = Executors.newSingleThreadExecutor()
+    private val calendarCacheExecutor = Executors.newSingleThreadExecutor()
+    private val calendarBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -157,12 +159,19 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
-            calendarExecutor.execute {
+            val sync = call.method == "sync"
+            if (sync && !calendarBusy.compareAndSet(false,true)) {
+                result.error("calendar_busy","An inbox refresh is already running. Retry shortly.",null)
+                return@setMethodCallHandler
+            }
+            (if (sync) calendarExecutor else calendarCacheExecutor).execute {
                 try {
-                    val data = Mail.calendar(applicationContext, call.method == "sync")
+                    val data = Mail.calendar(applicationContext, sync)
                     runOnUiThread { result.success(data) }
                 } catch (e: Exception) {
                     runOnUiThread { result.error("calendar","Inbox sync failed (${e.javaClass.simpleName}).",null) }
+                } finally {
+                    if (sync) calendarBusy.set(false)
                 }
             }
         }
@@ -270,84 +279,150 @@ private object Mail {
         return ""
     }
 
-    // Read-only, bounded inbox scan. Account authorization is renewed silently.
-    // Cached mail stays encrypted on-device; a failed account retains its last scan.
-    fun calendar(c: Context, sync: Boolean): List<Map<String, Any>> {
-        val emails = transaction(c) { root -> root.keys().asSequence().filter { root.getJSONObject(it).optBoolean("oauth") }.toList() }
-        val output = mutableListOf<Map<String,Any>>()
-        for (email in emails) {
-            val cacheKey = "calendar:$email"
-            var error = synchronized(lock) { prefs(c).getString("$cacheKey:error","").orEmpty() }
-            if (sync) {
-                try {
-                    val token = tokenFor(c,email)
-                    val rows = org.json.JSONArray()
-                    for (attempt in 0..1) {
-                        try {
-                            session().getStore("imaps").use { store ->
-                                store.connect("imap.gmail.com",993,email,token)
-                                val folder = store.getFolder("INBOX")
-                                folder.open(Folder.READ_ONLY)
-                                val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(90)
-                                val n = folder.messageCount
-                                for (i in n downTo maxOf(1,n-299)) {
-                                    val m = folder.getMessage(i)
-                                    val received = m.receivedDate?.time ?: m.sentDate?.time ?: continue
-                                    if (received < since) continue
-                                    if (m.size > 2000000) continue
-                                    val from = m.from?.firstOrNull() as? InternetAddress ?: continue
-                                    rows.put(JSONObject().put("account",email)
+    // Each account scans independently. Reuse unchanged mail by IMAP UID and UIDVALIDITY.
+    private val inboxWorkers = Executors.newFixedThreadPool(3)
+
+    private fun saveCalendarError(c: Context,email: String,message: String) {
+        synchronized(lock) {
+            val root=JSONObject(prefs(c).getString("accounts","{}")!!)
+            if(root.optJSONObject(email)?.optBoolean("oauth")==true)
+                prefs(c).edit().putString("calendar:$email:error",message).commit()
+        }
+    }
+
+    private fun scanInbox(c: Context,email: String) {
+        val cacheKey="calendar:$email"
+        val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(85)
+        val old=synchronized(lock) {
+            val p=prefs(c)
+            Pair(p.getLong("$cacheKey:validity",-1),org.json.JSONArray(p.getString(cacheKey,"[]")!!))
+        }
+        var failure: Exception?=null
+        for(attempt in 0..1) {
+            if(Thread.currentThread().isInterrupted || System.nanoTime()>=deadline) break
+            try {
+                val token=tokenFor(c,email,15)
+                val rows=org.json.JSONArray()
+                var validity=-1L
+                val inboxSession=session()
+                for(key in listOf("connectiontimeout","timeout","writetimeout"))
+                    inboxSession.properties.setProperty("mail.imaps.$key","12000")
+                inboxSession.getStore("imaps").use { store ->
+                    store.connect("imap.gmail.com",993,email,token)
+                    val folder=store.getFolder("INBOX")
+                    folder.open(Folder.READ_ONLY)
+                    try {
+                        val uidFolder=folder as? UIDFolder
+                        validity=uidFolder?.uidValidity ?: -1
+                        val known=mutableMapOf<Long,JSONObject>()
+                        if(validity>=0 && validity==old.first) {
+                            for(i in 0 until old.second.length()) {
+                                val row=old.second.getJSONObject(i)
+                                val uid=row.optLong("uid",-1)
+                                if(uid>=0)known[uid]=row
+                            }
+                        }
+                        val n=folder.messageCount
+                        if(n>0) {
+                            val messages=folder.getMessages(maxOf(1,n-299),n)
+                            val metadata=FetchProfile().apply {
+                                add(FetchProfile.Item.ENVELOPE)
+                                add(FetchProfile.Item.SIZE)
+                                add(UIDFolder.FetchProfileItem.UID)
+                            }
+                            folder.fetch(messages,metadata)
+                            val since=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(90)
+                            for(batch in messages.reversed().chunked(15)) {
+                                if(Thread.currentThread().isInterrupted || System.nanoTime()>=deadline)
+                                    throw java.util.concurrent.TimeoutException("Inbox scan exceeded its time budget")
+                                for(m in batch) {
+                                    if(Thread.currentThread().isInterrupted || System.nanoTime()>=deadline)
+                                        throw java.util.concurrent.TimeoutException("Inbox scan exceeded its time budget")
+                                    val received=m.receivedDate?.time ?: m.sentDate?.time ?: continue
+                                    if(received<since || m.size>2000000)continue
+                                    val uid=uidFolder?.getUID(m) ?: -1
+                                    val previous=known[uid]
+                                    if(previous!=null){rows.put(previous);continue}
+                                    val from=m.from?.firstOrNull() as? InternetAddress ?: continue
+                                    rows.put(JSONObject().put("uid",uid).put("account",email)
                                         .put("from",from.address.orEmpty()).put("company",from.personal ?: from.address.orEmpty())
-                                        .put("subject",m.subject.orEmpty()).put("body",body(m))
-                                        .put("received",received))
+                                        .put("subject",m.subject.orEmpty()).put("body",body(m)).put("received",received))
+                                }
+                                // Save a checkpoint so a later retry can reuse successfully fetched messages.
+                                if(validity>=0 && !Thread.currentThread().isInterrupted) {
+                                    val merged=linkedMapOf<Long,JSONObject>()
+                                    for(i in 0 until rows.length()) {
+                                        val r=rows.getJSONObject(i)
+                                        merged[r.optLong("uid")]=r
+                                    }
+                                    for((uid,r) in known)if(!merged.containsKey(uid))merged[uid]=r
+                                    val partial=org.json.JSONArray(merged.values.sortedByDescending{it.optLong("received")}.take(300))
+                                    synchronized(lock) {
+                                        val root=JSONObject(prefs(c).getString("accounts","{}")!!)
+                                        if(root.optJSONObject(email)?.optBoolean("oauth")==true && !Thread.currentThread().isInterrupted)
+                                            prefs(c).edit().putString(cacheKey,partial.toString()).putLong("$cacheKey:validity",validity).commit()
+                                    }
                                 }
                             }
-                            break
-                        } catch (e: FolderClosedException) {
-                            if (attempt == 1) throw e
-                            while (rows.length() > 0) rows.remove(rows.length()-1)
-                        } catch (e: StoreClosedException) {
-                            if (attempt == 1) throw e
-                            while (rows.length() > 0) rows.remove(rows.length()-1)
                         }
-                    }
-                    synchronized(lock) {
-                        val root = JSONObject(prefs(c).getString("accounts","{}")!!)
-                        if (root.optJSONObject(email)?.optBoolean("oauth") == true) {
-                            check(prefs(c).edit().putString(cacheKey,rows.toString())
-                                .putLong("$cacheKey:at",System.currentTimeMillis()).remove("$cacheKey:error").commit())
-                            error = ""
-                        }
-                    }
-                } catch (e: Exception) {
-                    error = when (e) {
-                        is AuthenticationFailedException -> "Inbox authorization rejected; test connection in Settings."
-                        is com.google.android.gms.common.api.ApiException -> googleFailure(e)
-                        else -> "Inbox sync failed (${e.javaClass.simpleName}). Check the network and retry."
-                    }
-                    synchronized(lock) {
-                        val root = JSONObject(prefs(c).getString("accounts","{}")!!)
-                        if (root.optJSONObject(email)?.optBoolean("oauth") == true) prefs(c).edit().putString("$cacheKey:error",error).commit()
+                    } finally {
+                        try { if(folder.isOpen)folder.close(false) } catch (_:Exception) {}
                     }
                 }
-            }
-            synchronized(lock) {
-                val p = prefs(c)
-                val root = JSONObject(p.getString("accounts","{}")!!)
-                if (root.optJSONObject(email)?.optBoolean("oauth") == true) {
-                    val cached = org.json.JSONArray(p.getString(cacheKey,"[]")!!)
-                    val messages = (0 until cached.length()).map { i ->
-                        val row = cached.getJSONObject(i)
-                        mapOf("account" to row.optString("account"),"from" to row.optString("from"),
-                            "company" to row.optString("company"),"subject" to row.optString("subject"),
-                            "body" to row.optString("body"),"received" to row.optLong("received"))
+                if(Thread.currentThread().isInterrupted || System.nanoTime()>=deadline)
+                    throw java.util.concurrent.TimeoutException("Inbox scan exceeded its time budget")
+                synchronized(lock) {
+                    val root=JSONObject(prefs(c).getString("accounts","{}")!!)
+                    if(root.optJSONObject(email)?.optBoolean("oauth")==true && !Thread.currentThread().isInterrupted) {
+                        check(prefs(c).edit().putString(cacheKey,rows.toString())
+                            .putLong("$cacheKey:validity",validity).putLong("$cacheKey:at",System.currentTimeMillis())
+                            .remove("$cacheKey:error").commit())
                     }
-                    output.add(mapOf("email" to email,"messages" to messages,
-                        "error" to error,"syncedAt" to p.getLong("$cacheKey:at",0)))
                 }
+                return
+            } catch(e:Exception) {
+                if(Thread.currentThread().isInterrupted || e is InterruptedException)return
+                failure=e
+                if(e is AuthenticationFailedException || e is ApiException || e is IllegalArgumentException || e is java.util.concurrent.TimeoutException)break
             }
         }
-        return output
+        if(Thread.currentThread().isInterrupted)return
+        val e=failure
+        val message=when(e) {
+            is AuthenticationFailedException -> "Inbox authorization rejected. Reconnect Gmail in Settings."
+            is ApiException -> googleFailure(e)
+            is IllegalArgumentException -> e.message ?: "Renew Google authorization."
+            is java.util.concurrent.TimeoutException, null -> "Inbox scan timed out. Cached messages retained; tap Retry."
+            else -> "Inbox connection failed (${e.javaClass.simpleName}). Cached messages retained; retry on a stable connection."
+        }
+        saveCalendarError(c,email,message)
+    }
+
+    fun calendar(c: Context, sync: Boolean): List<Map<String, Any>> {
+        val emails=transaction(c){root->root.keys().asSequence().filter{root.getJSONObject(it).optBoolean("oauth")}.toList()}
+        if(sync && emails.isNotEmpty()) {
+            val jobs=emails.map { email -> java.util.concurrent.Callable { scanInbox(c,email) } }
+            val futures=inboxWorkers.invokeAll(jobs,95,TimeUnit.SECONDS)
+            for((index,future) in futures.withIndex()) {
+                if(future.isCancelled)saveCalendarError(c,emails[index],"Inbox scan timed out. Cached messages retained; tap Retry.")
+                else try{future.get()}catch(e:Exception){saveCalendarError(c,emails[index],"Inbox sync failed (${e.javaClass.simpleName}). Tap Retry.")}
+            }
+        }
+        return synchronized(lock) {
+            val p=prefs(c)
+            val root=JSONObject(p.getString("accounts","{}")!!)
+            emails.filter{root.optJSONObject(it)?.optBoolean("oauth")==true}.map { email ->
+                val key="calendar:$email"
+                val cached=org.json.JSONArray(p.getString(key,"[]")!!)
+                val messages=(0 until cached.length()).map { i ->
+                    val row=cached.getJSONObject(i)
+                    mapOf("account" to row.optString("account"),"from" to row.optString("from"),
+                        "company" to row.optString("company"),"subject" to row.optString("subject"),
+                        "body" to row.optString("body"),"received" to row.optLong("received"))
+                }
+                mapOf("email" to email,"messages" to messages,"error" to p.getString("$key:error","").orEmpty(),"syncedAt" to p.getLong("$key:at",0))
+            }
+        }
     }
 
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
@@ -414,7 +489,7 @@ private object Mail {
                 "test" -> { account?.remove("lastError"); account?.remove("lastErrorAt") }
                 "remove" -> {
                     root.remove(email)
-                    prefs(c).edit().remove("calendar:$email").remove("calendar:$email:at").remove("calendar:$email:error").commit()
+                    prefs(c).edit().remove("calendar:$email").remove("calendar:$email:at").remove("calendar:$email:validity").remove("calendar:$email:error").commit()
                 }
                 "toggle" -> {
                     val current = requireNotNull(account) { "Connect Gmail in Profile." }
