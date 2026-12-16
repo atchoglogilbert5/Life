@@ -319,7 +319,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final scroll = CustomScrollView(shrinkWrap:widget.embedded,primary:false,physics:widget.embedded?const NeverScrollableScrollPhysics():const AlwaysScrollableScrollPhysics(),slivers:[
       if(income && tab!='Received') const SliverToBoxAdapter(child:ReceivableInbox()),
         if(shift) SliverToBoxAdapter(child:
-          DashboardSection('Work log',
+          DashboardSection('Work Log',
             action:Row(mainAxisSize:MainAxisSize.min,children:[
               TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
               if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
@@ -352,19 +352,23 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     ]);
     final log=widget.embedded?scroll:RefreshIndicator(onRefresh:() async {await load(); if(income) await inboxSync.refresh();},child:scroll);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+      if(widget.embedded && shift) ...[
+        Padding(padding:const EdgeInsets.all(16),child:Text('Work',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
+        Applications(embedded:true,onProfile:()=>ref.read(selection.notifier).select(Section.profile),calendar:loaded&&!loadFailed?Results(shifts:records,store:ref.read(recordsStoreProvider)):Text(error??'Loading schedule…')),
+        const SizedBox(height:12),
+      ] else Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
         
         if(!shift) sectionRefreshButton(),
       ])),
-      if (shift) SectionTabs(pages,pages[page],(name){
+      if (shift && !widget.embedded) SectionTabs(pages,pages[page],(name){
         final index = pages.indexOf(name);
         if ((page-index).abs()>1) {
           pager.jumpToPage(index);
         } else {
           pager.animateToPage(index,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);
         }
-      }) else if(!widget.embedded) SectionTabs(
+      }) else if(!shift && !widget.embedded) SectionTabs(
         income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
         income ? tab : obligationFilter,(value)=>setState((){
           if(income){tab=value;}else{obligationFilter=value;}
@@ -387,7 +391,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
 
 
 class MoneyPage extends StatefulWidget {
-  const MoneyPage({super.key});
+  const MoneyPage({super.key,this.embedded=false});
+  final bool embedded;
   @override
   State<MoneyPage> createState()=>_MoneyPageState();
 }
@@ -395,11 +400,8 @@ class _MoneyPageState extends State<MoneyPage> {
   final receivable=GlobalKey<_RecordsPageState>();
   final payable=GlobalKey<_RecordsPageState>();
   @override
-  Widget build(BuildContext context)=>RefreshIndicator(
-    onRefresh:() async {
-      await Future.wait([if(receivable.currentState!=null) receivable.currentState!.load(),if(payable.currentState!=null) payable.currentState!.load(),inboxSync.refresh()]);
-    },
-    child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  Widget build(BuildContext context){
+    final content=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
       RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
       const Divider(indent:16,endIndent:16),
@@ -420,6 +422,24 @@ class _MoneyPageState extends State<MoneyPage> {
       ])),
       const Divider(indent:16,endIndent:16),
       RecordsPage(key:payable,kind:RecordKind.obligation,embedded:true),
-    ])),
+    ]);
+    if(widget.embedded)return content;
+    return RefreshIndicator(onRefresh:() async {
+      await Future.wait([if(receivable.currentState!=null)receivable.currentState!.load(),if(payable.currentState!=null)payable.currentState!.load(),inboxSync.refresh()]);
+    },child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:content));
+  }
+}
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+  @override
+  Widget build(BuildContext context)=>SingleChildScrollView(
+    key:const PageStorageKey('home-scroll'),
+    physics:const AlwaysScrollableScrollPhysics(),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const RecordsPage(kind:RecordKind.shift,embedded:true),
+      const Divider(indent:16,endIndent:16),
+      const MoneyPage(embedded:true),
+    ]),
   );
 }
