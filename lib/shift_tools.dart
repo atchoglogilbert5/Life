@@ -92,7 +92,7 @@ class SyncStatus extends StatelessWidget {
       if(sync.loading) const LinearProgressIndicator(),
       if(sync.failure!=null) Text(sync.failure!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       for(final error in snapshot.errors) Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-      if(!sync.loading && snapshot.accounts==0 && sync.failure==null) const Text('Connect Gmail in Profile.',style:TextStyle(color:muted,fontSize:12)),
+      if(!sync.loading && snapshot.accounts==0 && sync.failure==null) const Text('Connect Gmail in Settings.',style:TextStyle(color:muted,fontSize:12)),
       if(snapshot.accounts>0) Text('${snapshot.accounts} linked accounts · up to 300 recent messages each · last 90 days',style:const TextStyle(color:muted,fontSize:11)),
     ]);
   }
@@ -442,13 +442,13 @@ class _ApplicationsState extends State<Applications> {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
       return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
         DashboardSection('Gmail accounts',
-          action: TextButton(onPressed:widget.onProfile, child:const Text('Open Profile')),
+          action: TextButton(onPressed:widget.onProfile, child:const Text('Open Settings')),
           child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             if(busy && linked.isEmpty) const LinearProgressIndicator(),
             if(error!=null) errorMessage(error!),
             if(linked.isEmpty && !busy) const Padding(
               padding:EdgeInsets.symmetric(vertical:12),
-              child:Text('No accounts connected. Connect Gmail in Profile.',style:TextStyle(color:muted))),
+              child:Text('No accounts connected. Connect Gmail in Settings.',style:TextStyle(color:muted))),
             if(linked.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 4),
               child: Row(children: [
                 Expanded(child: Text('Gmail', style: TextStyle(color: muted, fontSize: 11))),
