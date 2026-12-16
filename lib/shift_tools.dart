@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'design.dart';
+import 'applications.dart';
 import 'calendar_mail.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
@@ -359,7 +360,7 @@ class _ApplicationsState extends State<Applications> {
   static const activityChannel=MethodChannel('ops/activity');
   final liveActivity=ValueNotifier<Map<dynamic,dynamic>>({});
   bool activityBusy=false;
-  bool crawlerChecking=false;
+
   Timer? activityTimer;
   bool busy = false;
   String? error;
@@ -435,22 +436,8 @@ class _ApplicationsState extends State<Applications> {
   }
 
   Future<void> compose(String email) async {
-    const fields = {'company':'Target company (optional)','to':'Recipient email','subject':'Subject','body':'Application message'};
-    final values = <String,dynamic>{'email':email};
-    final ok = await showDialog<bool>(context: context,builder: (context) => EditorPage(
-      title: const Text('New application'),
-      content: SingleChildScrollView(child:Column(spacing:18,crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize: MainAxisSize.min,children: [
-        Text('From $email'),
-        for (final f in fields.entries) TextField(decoration: InputDecoration(labelText:f.value),
-          autocorrect: false,enableSuggestions: false,
-          maxLines: f.key=='body' ? 6 : 1,onChanged: (v) => values[f.key]=v),
-        const Text('Sends once when applications are enabled for this account.'),
-      ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context),child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context,true),child: const Text('Queue application')),
-      ]));
-    if (ok==true) await run('queue',values);
+    final linked=accounts.where((a)=>a['oauth']==true).toList();
+    if(await reviewApplication(context,linked,sender:email)) await run('list');
   }
 
   Future<void> remove(String email) async {
@@ -642,7 +629,10 @@ class _ApplicationsState extends State<Applications> {
       else IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
         onPressed:()=>accountStatusPopup(a),constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(status=='Error'?Icons.error_outline:active?Icons.send_outlined:Icons.pause_circle_outline,color:color,size:18)),
-      Tooltip(message:'Distinct contacted targets (company name or recipient domain/address)',child:Text('${activityFor(email)['sentTargets']??a['sentTargets']??0}',key:ValueKey('target-count-$email'),style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))),
+      Tooltip(message:'Sent applications from $email',child:TextButton(
+        style:TextButton.styleFrom(minimumSize:const Size(40,44),padding:const EdgeInsets.symmetric(horizontal:6)),
+        onPressed:()=>openTool(context,SentApplications(account:a)),
+        child:Text(sentJobs(a).length.toString(),key:ValueKey('target-count-$email'),style:const TextStyle(fontWeight:FontWeight.w600)))),
       if(status=='Sending'||status=='Enabled · idle'||status=='Paused') IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
         onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
         constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
@@ -650,36 +640,14 @@ class _ApplicationsState extends State<Applications> {
     ]);
   }
 
-  Future<void> crawlerDetails() async {
-    final retry=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-      title:const Text('Indeed Crawler'),
-      content:ValueListenableBuilder<Map<dynamic,dynamic>>(valueListenable:liveActivity,builder:(context,value,_){
-        final crawler=value['crawler'] as Map?;
-        return Text(crawler?['message']?.toString()??'Crawler status unavailable. No active crawler is configured.');
-      }),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Retry')),TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Close'))],
-    ));
-    if(retry==true&&mounted){
-      setState(()=>crawlerChecking=true);
-      try{await refreshActivity();}finally{if(mounted)setState(()=>crawlerChecking=false);}
-    }
-  }
-
-  Widget crawlerSummary()=>Row(mainAxisSize:MainAxisSize.min,children:[
-    InkWell(onTap:crawlerDetails,child:const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
-    if(crawlerChecking||(liveActivity.value['crawler'] as Map?)?['running']==true) const SizedBox(width:28,height:40,child:Center(child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2))))
-    else IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:28,height:40),
-      padding:EdgeInsets.zero,icon:Icon(Icons.error_outline,color:Theme.of(context).colorScheme.error,size:18)),
-    Tooltip(message:'Companies discovered',child:Text('${(liveActivity.value['crawler'] as Map?)?['foundCompanies']??0}',key:const ValueKey('crawler-target-count'),style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))),
-  ]);
-
   Widget overviewControls(List linked)=>Padding(
     padding:const EdgeInsets.fromLTRB(16,0,16,8),
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(mainAxisSize:MainAxisSize.min,children:[
+        if(linked.isNotEmpty) TextButton.icon(onPressed:()=>compose(linked.first['email']),icon:const Icon(Icons.add,size:18),label:const Text('Apply')),
         if(linked.isEmpty) TextButton(onPressed:applicationDetails,child:const Text('No connected accounts')),
         for(final a in linked) ...[accountSummary(a),const SizedBox(width:8)],
-        crawlerSummary(),
+
       ])),
       if(error!=null) Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Gmail connection error',color:Theme.of(context).colorScheme.error,icon:const Icon(Icons.error_outline),onPressed:()=>showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Gmail connection error'),content:SelectableText(error??''),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))])))),
     ]),
@@ -695,6 +663,7 @@ class _ApplicationsState extends State<Applications> {
           overviewControls(linked),
           if(widget.calendar!=null) widget.calendar!,
         ] else ...[
+          if(linked.isNotEmpty) FilledButton(onPressed:()=>compose(linked.first['email']),child:const Text('New application')),
           DashboardSection('Gmail accounts',
             action:TextButton(onPressed:() async {
               await openTool(context,Scaffold(appBar:AppBar(title:const Text('Connected Accounts')),

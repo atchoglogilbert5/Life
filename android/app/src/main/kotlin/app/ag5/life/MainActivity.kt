@@ -126,11 +126,26 @@ class MainActivity : FlutterActivity() {
     }
     private val executor = Executors.newSingleThreadExecutor()
     private val calendarExecutor = Executors.newSingleThreadExecutor()
+    private val draftExecutor = Executors.newSingleThreadExecutor()
     private val calendarCacheExecutor = Executors.newSingleThreadExecutor()
     private val calendarBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger,"ops/applications").setMethodCallHandler { call,result ->
+            val value=call.arguments as? String ?: ""
+            if(call.method=="draft") {
+                draftExecutor.execute {
+                    try {
+                        val response=Mail.generateDraft(applicationContext,value)
+                        runOnUiThread { result.success(response) }
+                    } catch(e:Exception) {
+                        val message=if(e is IllegalArgumentException) e.message else "Draft unavailable. Check your connection and retry."
+                        runOnUiThread { result.error("draft",message,null) }
+                    }
+                }
+            } else result.notImplemented()
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger,"ops/openai").setMethodCallHandler { call, result ->
             executor.execute {
                 try {
@@ -227,6 +242,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         if (pending != null) failLogin("Google authorization interrupted. Reopen Profile and retry.")
+        draftExecutor.shutdownNow()
         executor.shutdown()
         calendarExecutor.shutdown()
         super.onDestroy()
@@ -495,7 +511,7 @@ private object Mail {
                 "active" to account.optBoolean("active"),
                 "error" to account.optString("lastError"))
         }
-        mapOf("accounts" to accounts,"crawler" to mapOf("configured" to false,"running" to false,"foundCompanies" to 0,"sentTargets" to 0,"message" to "Not configured. No jobs are being collected."))
+        mapOf("accounts" to accounts)
     }
 
     private fun get(url:String, token:String):String {
@@ -509,6 +525,8 @@ private object Mail {
             return conn.inputStream.bufferedReader().use { it.readText() }
         } finally { conn.disconnect() }
     }
+
+    fun generateDraft(c:Context,query:String)=ApplicationDraft.generate(prefs(c).getString("openai_key",null),query)
 
     fun openAI(c:Context, method:String, key:String?):Boolean {
         val store=prefs(c)
@@ -644,7 +662,7 @@ private object Mail {
                     "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),"sentTargets" to sentTargets(jobs),
                     "jobs" to jobs.keys().asSequence().map { id ->
                         val j = jobs.getJSONObject(id)
-                        mapOf("id" to id,"to" to j.getString("to"),"subject" to j.getString("subject"),
+                        mapOf("id" to id,"to" to j.getString("to"),"company" to j.optString("company"),"sentAt" to j.optLong("sentAt"),"subject" to j.getString("subject"),
                             "status" to j.getString("status"))
                     }.toList())
             }.toList()

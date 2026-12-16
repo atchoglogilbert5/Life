@@ -223,10 +223,10 @@ void main() {
     expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
   });
 
-  testWidgets('Applications shows one Sent count per Gmail and crawler placeholder', (tester) async {
+  testWidgets('Applications shows one Sent count per Gmail and Apply action', (tester) async {
     messenger.setMockMethodCallHandler(mail, (call) async => [
       {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'sessionSent':1,'sessionStartedAt':1,'jobs':[
-        {'id':'1','to':'a@example.org','subject':'A','status':'Sent'},
+        {'id':'1','to':'a@example.org','company':'Alpha GmbH','subject':'A','status':'Sent'},
         {'id':'2','to':'b@example.org','subject':'B','status':'Queued'}]},
       {'email':'atchoglogilbert5@gmail.com','active':false,'oauth':true,'jobs':[]},
     ]);
@@ -238,7 +238,15 @@ void main() {
     expect(find.text('Sent'), findsNothing);
     expect(find.byTooltip('AG4: Enabled · idle'), findsOneWidget);
     expect(find.byTooltip('AG5: Paused'), findsOneWidget);
-    expect(find.text('Crawler'), findsOneWidget);
+    final count=find.byKey(const ValueKey('target-count-atchoglogilbert4@gmail.com'));
+    expect(tester.widget<Text>(count).data,'1');
+    await tester.tap(count);
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha GmbH'),findsOneWidget);
+    expect(find.textContaining('b@example.org'),findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Apply'), findsOneWidget);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
     await tester.tap(find.byTooltip('AG4: Enabled · idle'));
     await tester.pumpAndSettle();
@@ -255,7 +263,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Crawler'), findsOneWidget);
+    expect(find.text('Apply'), findsOneWidget);
     expect(find.text('Overview'), findsNothing);
     expect(find.text('Work Log'), findsNothing);
   });
@@ -305,7 +313,7 @@ void main() {
     var working=true;
     messenger.setMockMethodCallHandler(activity,(call) async => {
       'accounts':{'atchoglogilbert5@gmail.com':{'sending':working?'Sending application':'','currentApplication':working?{'company':'Demo Company','recipient':'demo@example.org','subject':'Example application','body':'Actual queued message'}:{},'recentApplications':working?[]:[{'company':'Demo Company','recipient':'demo@example.org','subject':'Example application','body':'Actual queued message','status':'Sent'}],'checkingInbox':false,'queued':working?2:1,'sent':working?1:2,'active':true,'error':''}},
-      'crawler':{'configured':false,'running':false,'message':'Not configured. No jobs are being collected.'},
+
     });
     addTearDown(()=>messenger.setMockMethodCallHandler(activity,null));
     messenger.setMockMethodCallHandler(mail,(call) async => call.method=='diagnostics'?[]:[
