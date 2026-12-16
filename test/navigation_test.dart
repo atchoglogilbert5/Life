@@ -222,7 +222,11 @@ void main() {
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
     await tester.tap(find.byTooltip('AG4: Enabled · idle'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Details'));
+    expect(find.text('Details'), findsNothing);
+    expect(find.text('Pause'), findsNothing);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AG4'));
     await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
