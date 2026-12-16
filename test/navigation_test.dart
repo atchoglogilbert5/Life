@@ -8,6 +8,7 @@ import 'package:life/symbol.dart';
 import 'package:life/records.dart';
 import 'package:life/shift_tools.dart';
 import 'package:life/calendar_mail.dart';
+import 'package:life/appearance.dart';
 
 class MemoryRecordsStore implements RecordsStore {
   final values = <String, String>{};
@@ -89,6 +90,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('SMTP failed (MessagingException)'), findsOneWidget);
+  });
+
+  testWidgets('Settings Appearance Mode navigation and theme selection', (tester) async {
+    displayMode.value=ThemeMode.dark;
+    addTearDown(()=>displayMode.value=ThemeMode.dark);
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-profile')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Appearance'));
+    await tester.tap(find.text('Appearance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phone sync'),findsOneWidget);
+    expect(find.text('Light'),findsOneWidget);
+    expect(find.text('Dark'),findsOneWidget);
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(displayMode.value,ThemeMode.light);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,ThemeMode.light);
+    await tester.tap(find.text('Phone sync'));
+    await tester.pumpAndSettle();
+    expect(displayMode.value,ThemeMode.system);
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(displayMode.value,ThemeMode.dark);
   });
 
   test('Inbox shift confirmation, possible offer, cancellation and payment todos', () {
