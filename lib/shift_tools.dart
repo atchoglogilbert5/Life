@@ -213,8 +213,8 @@ class _ResultsState extends State<Results> {
 
   Widget scheduleRefreshButton(){
     if(inboxSync.loading){
-      return const SizedBox(width:48,height:48,child:Center(
-        child:Semantics(label:'Refreshing schedule',child:SizedBox.square(
+      return SizedBox(width:48,height:48,child:Center(
+        child:Semantics(label:'Refreshing schedule',child:const SizedBox.square(
           dimension:20,child:CircularProgressIndicator(strokeWidth:2),
         )),
       ));
