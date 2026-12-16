@@ -220,7 +220,7 @@ class _ApplicationsState extends State<Applications> {
     final match = RegExp(r'^atchoglogilbert(\d*)@gmail\.com$', caseSensitive: false).firstMatch(email);
     if (match == null) return email;
     final number = match.group(1)!;
-    return 'AG' + (number.isEmpty ? '0' : number);
+    return 'AG${number.isEmpty ? '0' : number}';
   }
 
   Future<void> accountActions(dynamic a) async {
@@ -250,7 +250,7 @@ class _ApplicationsState extends State<Applications> {
     final active = a['active'] == true;
     return Semantics(
       button: true,
-      label: accountLabel(email) + (active ? ', Sending enabled' : ', Paused') + '. Open account actions.',
+      label: '${accountLabel(email)}${active ? ', Sending enabled' : ', Paused'}. Open account actions.',
       child: InkWell(
         onTap: busy ? null : () => accountActions(a),
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
@@ -262,7 +262,7 @@ class _ApplicationsState extends State<Applications> {
             Expanded(child: Tooltip(message: email, child: Text(accountLabel(email),
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w600)))),
-            Text(sent.toString(), key: ValueKey('sent-'+email),
+            Text(sent.toString(), key: ValueKey('sent-$email'),
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           ])),
       ),
