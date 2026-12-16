@@ -175,6 +175,23 @@ void main() {
     expect(paymentTodos([row('Lohnabrechnung','Bitte prüfen')]).single.action,'Review payslip / check bank receipt');
   });
 
+  test('Yellow requires a specific shift offer; hours and location are sourced', () {
+    final date=DateTime(2026,12,16,12);
+    InboxMail row(String subject,String body,{int hours=0})=>InboxMail('demo@example.org','work@example.org','MKS',subject,body,date.add(Duration(hours:hours)));
+    final offer=row('Schicht 18.12.2026','Bist du verfügbar?\n17:30–23:00 Uhr\nEinsatzort: Dortmund, Signal Iduna Park');
+    final reply=row('Re: Schicht 18.12.2026','Vielen Dank für deine Rückmeldung.',hours:1);
+    final interview=row('Vorstellungsgespräch 20.12.2026','Wir haben deine Bewerbung als Aushilfe erhalten.');
+    final generic=row('Bewerbung 21.12.2026','Wir melden uns bei dir wegen möglicher Schichten.');
+    final results=classifyMail([offer,reply,interview,generic]);
+    expect(results.length,1);
+    expect(results.single.day,'2026-12-18');
+    expect(results.single.outcome,MailOutcome.possible);
+    expect(results.single.hours,'17:30 – 23:00');
+    expect(results.single.location,'Dortmund, Signal Iduna Park');
+    expect(inboxOutcome('2026-12-21',[],{},results),Outcome.empty);
+    expect(inboxOutcome('2026-12-21',[{'date':'2026-12-21','status':'Planned'}],{},results),Outcome.empty);
+  });
+
   test('Calendar ignores legacy manual work colors and derives actual outcomes', () {
     const day = '2026-12-16';
     expect(calendarOutcome(day, [], {day:'sure'}), Outcome.empty);
