@@ -36,28 +36,84 @@ Set<String> mailDates(InboxMail m) {
   return dates;
 }
 class ShiftMail {
-  ShiftMail(this.mail,this.day,this.outcome);
-  final InboxMail mail; final String day; final MailOutcome outcome;
+  ShiftMail(this.mail,this.day,this.outcome,{InboxMail? offer}):offer=offer??mail;
+  final InboxMail mail,offer;
+  final String day;
+  final MailOutcome outcome;
+
+  String get dayDetails {
+    final text=offer.current;
+    if(mailDates(offer).length<=1)return text;
+    final selected=<String>[];
+    var include=false;
+    for(final line in text.split('\n')){
+      final dates=mailDates(InboxMail(offer.account,offer.sender,offer.company,'',line,offer.received));
+      if(dates.isNotEmpty)include=dates.length==1 && dates.contains(day);
+      if(include)selected.add(line);
+    }
+    return selected.join('\n');
+  }
+
+  String get hours {
+    final text=dayDetails;
+    final range=RegExp(r'\b([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*(?:uhr)?\s*(?:–|—|-|bis|to)\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?\s*(?:uhr|h\b)?',caseSensitive:false);
+    for(final m in range.allMatches(text)){
+      if(m[2]==null && m[4]==null && !RegExp(r'uhr|\bh\b',caseSensitive:false).hasMatch(m[0]!))continue;
+      if(RegExp(r'^\d{1,2}\.\d{2}\.\d',caseSensitive:false).hasMatch(text.substring(m.start)))continue;
+      String clock(String h,String? min)=>h.padLeft(2,'0')+':'+(min??'00');
+      return clock(m[1]!,m[2])+' – '+clock(m[3]!,m[4]);
+    }
+    final start=RegExp(r'(?:beginn|start|treffzeit|schichtbeginn|einsatzbeginn)\s*:?\s*([0-2]?\d[:.][0-5]\d|\d{1,2}\s*uhr)',caseSensitive:false).firstMatch(text);
+    final end=RegExp(r'(?:ende|end|schichtende|einsatzende)\s*:?\s*([0-2]?\d[:.][0-5]\d|\d{1,2}\s*uhr)',caseSensitive:false).firstMatch(text);
+    if(start!=null||end!=null)return [if(start!=null)'Start: '+start[1]!,if(end!=null)'End: '+end[1]!].join(' · ');
+    return 'Not specified';
+  }
+
+  String get location {
+    final field=RegExp(r'^\s*(?:einsatzort|arbeitsort|veranstaltungsort|location|venue|address|adresse|ort|treffpunkt)\s*[:–-]\s*(.+)',caseSensitive:false);
+    for(final line in dayDetails.split('\n')){
+      final m=field.firstMatch(line);
+      if(m!=null && !RegExp(r'^\d{1,2}[:.]\d{2}\s*(?:uhr)?$',caseSensitive:false).hasMatch(m[1]!.trim()))return m[1]!.trim();
+    }
+    return 'Not specified';
+  }
 }
+
 List<ShiftMail> classifyMail(List<InboxMail> messages) {
   final sorted=[...messages]..sort((a,b)=>a.received.compareTo(b.received));
   final threads=<String,Map<String,ShiftMail>>{};
-  final work=RegExp(r'\b(schicht\w*|einsatz\w*|dienst\w*|veranstaltung\w*|job\w*|shift\w*|assignment\w*|booking\w*|aushilfe\w*)\b',caseSensitive:false);
+  final work=RegExp(r'\b(schicht\w*|einsatz\w*|dienst\w*|veranstaltung\w*|shift\w*|assignment\w*|booking\w*|aushilfe\w*|jobangebot\w*)\b',caseSensitive:false);
   final yes=RegExp(r'\b(?:verbindlich (?:gebucht|eingeteilt|bestätigt)|fest eingeplant|du bist (?:gebucht|eingeteilt)|sie sind (?:gebucht|eingeteilt)|einsatz (?:ist )?bestätigt|schicht (?:ist )?bestätigt|(?:shift|booking|assignment) (?:is |has been )?confirmed|you are (?:booked|scheduled|confirmed))\b',caseSensitive:false);
   final no=RegExp(r'\b(?:abgesagt|storniert|nicht (?:gebucht|eingeteilt|bestätigt)|keine zusage|cancelled|canceled|not confirmed|not booked|leider.*absagen)\b',caseSensitive:false);
-  final uncertain=RegExp(r'\b(?:falls|wenn|voraussichtlich|unverbindlich|anfrage|interesse|verfügbar|rückmeldung|bewerbung|interview|tentative|if|pending|available|availability|could|would)\b',caseSensitive:false);
+  final offer=RegExp(r'\b(?:verfügbar|verfügbarkeit|interesse|hast du zeit|kannst du|können sie|könntest du|wir suchen|wir brauchen|wir benötigen|zu vergeben|offene? schicht|freier? einsatz|schichtangebot|einsatzangebot|einsatzanfrage|jobangebot|anbieten|angeboten|available|availability|are you free|can you work|would you be able|shift offer|open shift|we need|looking for)\b',caseSensitive:false);
+  final general=RegExp(r'\b(?:bewerbungsgespräch|vorstellungsgespräch|telefoninterview|interview|eingangsbestätigung|bewerbung erhalten|bewerbung eingegangen|thank you for applying|application received|application deadline|bewerbungsfrist|bewerbungsschluss|kennenlerngespräch)\b',caseSensitive:false);
+  final shiftDate=RegExp(r'\b(?:schicht|einsatz|dienst|shift|assignment|veranstaltung)(?:termin|datum|tag)?\s*(?:am|on|für|for|:)?\s*\d{1,2}[./]|\b(?:einsatzdatum|schichtdatum|shift date|einsatztermin|arbeitszeit|schichtzeit)\s*:',caseSensitive:false);
+  final timeMarker=RegExp(r'\b\d{1,2}[:.]\d{2}\s*(?:uhr|–|-|bis|to)|\b\d{1,2}\s*uhr\b',caseSensitive:false);
+  final tentative=RegExp(r'\b(?:voraussichtlich|unverbindlich|falls|tentative|pending|if confirmed)\b',caseSensitive:false);
   for(final m in sorted){
-    final existing=threads[m.thread]; final dates=mailDates(m);
-    if(!work.hasMatch(m.text) && existing==null) continue;
-    if(dates.isEmpty && existing==null) continue;
+    final existing=threads[m.thread];
+    final dates=mailDates(m);
+    final cancelled=no.hasMatch(m.text);
+    final confirmed=yes.hasMatch(m.text) && !cancelled && !tentative.hasMatch(m.text) && !general.hasMatch(m.text);
+    final actualOffer=work.hasMatch(m.text) && (offer.hasMatch(m.text)||shiftDate.hasMatch(m.text)&&timeMarker.hasMatch(m.text)) && !general.hasMatch(m.text);
+    if(existing==null && (!work.hasMatch(m.text)||dates.isEmpty||(!confirmed&&!actualOffer)))continue;
+    if(existing!=null && !cancelled && !confirmed && !actualOffer){
+      for(final d in existing.keys.toList()){
+        final prior=existing[d]!;
+        existing[d]=ShiftMail(m,d,prior.outcome,offer:prior.offer);
+      }
+      continue;
+    }
     final entries=threads.putIfAbsent(m.thread,()=>{});
-    final status=no.hasMatch(m.text)?MailOutcome.cancelled:yes.hasMatch(m.text)&&!uncertain.hasMatch(m.text)?MailOutcome.confirmed:MailOutcome.possible;
-    // An undated reply can cancel a known date, but never creates a new confirmation.
     final relevant=dates.isNotEmpty?dates:entries.keys.toSet();
     for(final d in relevant){
       final previous=entries[d];
-      final outcome=dates.isEmpty && status!=MailOutcome.cancelled?previous?.outcome??MailOutcome.possible:status;
-      entries[d]=ShiftMail(m,d,outcome);
+      if(cancelled && previous==null)continue;
+      if(!cancelled&&!confirmed&&!actualOffer)continue;
+      if(dates.isEmpty && previous==null)continue;
+      final outcome=cancelled?MailOutcome.cancelled:confirmed?MailOutcome.confirmed:previous?.outcome==MailOutcome.confirmed?MailOutcome.confirmed:MailOutcome.possible;
+      final source=actualOffer||previous==null?m:previous.offer;
+      entries[d]=ShiftMail(m,d,outcome,offer:source);
     }
   }
   return threads.values.expand((e)=>e.values).toList();
