@@ -172,7 +172,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       'notes': TextEditingController(text: old['notes'] ?? ''),
     };
     String type = old['type'] ?? (!shift && !income && obligationFilter == 'Legal & Compliance' ? 'Legal' : types.first);
-    final statuses = shift ? ['Planned', 'Completed', 'Cancelled'] : ['Open', 'Pending', 'Done'];
+    final statuses = shift ? ['Planned', 'Confirmed', 'Completed', 'Cancelled'] : ['Open', 'Pending', 'Done'];
     String status = old['status'] ?? statuses.first;
     const payments = ['Unpaid', 'Partially paid', 'Paid'];
     String payment = old['payment'] ?? 'Unpaid';
