@@ -49,7 +49,7 @@ void main() {
     expect(calls, ['list','list','google','test']);
   });
 
-  testWidgets('Gmail authorization is separate from checking transport', (tester) async {
+  testWidgets('Successful connection is verified and can be rechecked', (tester) async {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(mail, (call) async {
       calls.add(call.method);
@@ -63,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
     await tester.pumpAndSettle();
-    expect(find.text('Google authorization granted. Use Test connection to verify inbox and sending access.'), findsOneWidget);
+    expect(find.text('Google connected. Inbox and sending access verified.'), findsOneWidget);
     expect(find.text('Inbox and sending access verified.'), findsNothing);
     await tester.ensureVisible(find.text('Test connection'));
     await tester.tap(find.text('Test connection'));
