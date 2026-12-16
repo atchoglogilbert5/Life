@@ -89,16 +89,18 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Results','Work log']) {
+    for (final label in ['Overview','Work log']) {
       expect(find.text(label), findsOneWidget);
     }
+    expect(find.text('Gmail accounts'), findsOneWidget);
+    expect(find.text('Results'), findsOneWidget);
     expect(find.text('Open Profile'), findsOneWidget);
     expect(find.text('Paid hours'), findsNothing);
-    for (final name in ['Results','Work log']) {
+    for (final name in ['Work log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
       await tester.pumpAndSettle();
       final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
-      expect(pager!.page,['Applications','Results','Work log'].indexOf(name).toDouble());
+      expect(pager!.page,['Overview','Work log'].indexOf(name).toDouble());
     }
     expect(find.text('Paid hours'), findsOneWidget);
     expect(find.text('Availability'), findsNothing);
