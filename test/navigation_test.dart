@@ -233,23 +233,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Overview'), findsNothing);
-    expect(find.text('Work Log'), findsOneWidget);
+    expect(find.text('Work Log'), findsNothing);
   });
 
-  testWidgets('Home contains Work, Work Log and Accounting in one scroll', (tester) async {
+  testWidgets('Home has Work and Accounting tabs with Work Log inside AR', (tester) async {
     tester.view.devicePixelRatio=1;
     tester.view.physicalSize=const Size(360,760);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Work'),findsOneWidget);
-    expect(find.text('Overview'),findsNothing);
-    expect(find.text('Work Log'),findsOneWidget);
     expect(find.text('Accounting'),findsOneWidget);
+    expect(find.text('Schedule'),findsOneWidget);
+    expect(find.text('Work Log'),findsNothing);
+    expect(find.text('Accounts Receivable'),findsNothing);
+    expect(find.text('Overview'),findsNothing);
     expect(find.byKey(const ValueKey('nav-money')),findsNothing);
-    expect(find.byType(PageView),findsNothing);
-    expect(tester.getTopLeft(find.text('Work')).dy,lessThan(tester.getTopLeft(find.text('Work Log')).dy));
-    expect(tester.getTopLeft(find.text('Work Log')).dy,lessThan(tester.getTopLeft(find.text('Accounting')).dy));
+    await tester.tap(find.text('Accounting'));
+    await tester.pumpAndSettle();
+    expect(find.text('Schedule'),findsNothing);
+    expect(find.text('Accounts Receivable'),findsOneWidget);
+    expect(find.text('Work Log'),findsOneWidget);
+    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Work Log')).dy));
+    expect(tester.getTopLeft(find.text('Work Log')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
     await tester.ensureVisible(find.text('Add shift'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
@@ -257,10 +263,8 @@ void main() {
     expect(find.text('New shift'),findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Accounts Receivable'),findsOneWidget);
     expect(find.text('Bank Accounts'),findsOneWidget);
     expect(find.text('Accounts Payable'),findsOneWidget);
-    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
     expect(tester.getTopLeft(find.text('Bank Accounts')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
     expect(find.byTooltip('Refresh AR'),findsOneWidget);
     expect(find.byTooltip('Refresh AP'),findsOneWidget);
