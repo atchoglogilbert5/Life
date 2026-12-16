@@ -393,7 +393,16 @@ private object Mail {
                     root.remove(email)
                     prefs(c).edit().remove("calendar:$email").remove("calendar:$email:at").commit()
                 }
-                "toggle" -> account!!.put("active",args["active"] as Boolean)
+                "toggle" -> {
+                    val current = requireNotNull(account) { "Connect Gmail in Profile." }
+                    val enable = args["active"] as Boolean
+                    if (enable && !current.optBoolean("active")) {
+                        current.put("sessionId",UUID.randomUUID().toString())
+                        current.put("sessionStartedAt",System.currentTimeMillis())
+                        current.put("sessionSent",0)
+                    }
+                    current.put("active",enable)
+                }
                 "cancel" -> {
                     val jobs = account!!.getJSONObject("jobs")
                     if (jobs.getJSONObject(field("id")).getString("status") == "Queued") jobs.remove(field("id"))
@@ -418,6 +427,7 @@ private object Mail {
                 val jobs = a.getJSONObject("jobs")
                 mapOf("email" to address,"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
                     "lastError" to a.optString("lastError"),"lastErrorAt" to a.optLong("lastErrorAt"),
+                    "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),
                     "jobs" to jobs.keys().asSequence().map { id ->
                         val j = jobs.getJSONObject(id)
                         mapOf("id" to id,"to" to j.getString("to"),"subject" to j.getString("subject"),
@@ -469,11 +479,16 @@ private object Mail {
                             val current = it.optJSONObject(email)
                             val j = current?.getJSONObject("jobs")?.optJSONObject(id)
                             if (current?.getBoolean("active")==true && j?.getString("status")=="Queued") {
+                                val run = current.optString("sessionId").ifEmpty {
+                                    UUID.randomUUID().toString().also {
+                                        current.put("sessionId",it).put("sessionStartedAt",System.currentTimeMillis()).put("sessionSent",0)
+                                    }
+                                }
                                 j.put("status","Sending · check Sent if interrupted")
-                                true
-                            } else false
+                                run
+                            } else null
                         }
-                        if (!claimed) continue
+                        if (claimed == null) continue
                         val status = try {
                             smtp.sendMessage(message,message.allRecipients)
                             "Sent"
@@ -481,7 +496,17 @@ private object Mail {
                             recordError(c,email,"SMTP delivery uncertain (${e.javaClass.simpleName}). Check Gmail Sent before retrying.")
                             "Uncertain · check Gmail Sent"
                         }
-                        transaction(c) { it.optJSONObject(email)?.getJSONObject("jobs")?.optJSONObject(id)?.put("status",status) }
+                        transaction(c) { root ->
+                            val current=root.optJSONObject(email)
+                            val entry=current?.getJSONObject("jobs")?.optJSONObject(id)
+                            if (entry != null && current != null) {
+                                entry.put("status",status)
+                                if (status=="Sent") {
+                                    entry.put("sentAt",System.currentTimeMillis())
+                                    if (current.optString("sessionId")==claimed) current.put("sessionSent",current.optInt("sessionSent")+1)
+                                }
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
