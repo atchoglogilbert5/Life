@@ -730,9 +730,9 @@ class _ApplicationsState extends State<Applications> {
         ],
       ]));
     }
-    return Container(
+    return Material(color:panelColor(context),borderRadius:BorderRadius.circular(16),child:Padding(
       padding:const EdgeInsets.all(16),
-      decoration:BoxDecoration(color:panelColor(context),borderRadius:BorderRadius.circular(16)),
+
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           const Expanded(child:Text('Gmail Accounts',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
@@ -743,7 +743,7 @@ class _ApplicationsState extends State<Applications> {
         for(final a in accounts) account(a),
         const Divider(height:28),
         const _OpenAIAccount(),
-      ]));
+      ])));
   }
 }
 

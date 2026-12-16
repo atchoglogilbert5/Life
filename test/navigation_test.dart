@@ -24,11 +24,13 @@ void main() {
   const calendar = MethodChannel('ops/calendar');
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const ai = MethodChannel('ops/openai');
   setUp(() {
+    messenger.setMockMethodCallHandler(ai,(call) async => call.method=='connect' && call.arguments=='sample');
     messenger.setMockMethodCallHandler(mail, (call) async => []);
     messenger.setMockMethodCallHandler(calendar, (call) async => []);
   });
-  tearDown(() {messenger.setMockMethodCallHandler(mail, null); messenger.setMockMethodCallHandler(calendar,null);});
+  tearDown(() {messenger.setMockMethodCallHandler(ai,null); messenger.setMockMethodCallHandler(mail, null); messenger.setMockMethodCallHandler(calendar,null);});
 
   testWidgets('Connected Accounts shows failed authorization', (tester) async {
     final calls = <String>[];
@@ -69,6 +71,12 @@ void main() {
     expect(find.text('Connected'), findsOneWidget);
     expect(find.text('Gmail Accounts'), findsOneWidget);
     expect(find.text('OpenAI'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('openai-connect')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField),'sample');
+    await tester.tap(find.descendant(of:find.byType(AlertDialog),matching:find.text('Connect')));
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'),findsNWidgets(2));
     expect(find.text('Inbox and sending access verified.'), findsNothing);
     expect(find.text('Test connection'),findsNothing);
     expect(calls.last,'google');
