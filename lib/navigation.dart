@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'design.dart';
+import 'appearance.dart';
 import 'symbol.dart';
 import 'records.dart';
 import 'profile.dart';
@@ -27,53 +28,67 @@ class Selection extends Notifier<Section> {
 
 final selection = NotifierProvider<Selection, Section>(Selection.new);
 
-class Life extends StatelessWidget {
+class Life extends StatefulWidget {
   const Life({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Ops',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData.dark().copyWith(
-      scaffoldBackgroundColor: const Color(0xff0b0c0e),
-      inputDecorationTheme: InputDecorationThemeData(
-        filled:true,fillColor:panel, floatingLabelBehavior:FloatingLabelBehavior.always,
-        labelStyle:const TextStyle(color:muted,fontWeight:FontWeight.w500),
+  State<Life> createState()=>_LifeState();
+}
+
+class _LifeState extends State<Life> {
+  @override
+  void initState(){
+    super.initState();
+    loadDisplayMode().catchError((Object _){});
+  }
+  ThemeData appTheme(bool dark) {
+    final base=dark?ThemeData.dark():ThemeData.light();
+    final foreground=dark?Colors.white:Colors.black;
+    final background=dark?const Color(0xff0b0c0e):Colors.white;
+    final surface=dark?panel:const Color(0xfff2f2f2);
+    final secondary=dark?muted:const Color(0xff626262);
+    final border=dark?edge:const Color(0xffdddddd);
+    return base.copyWith(
+      scaffoldBackgroundColor:background,
+      inputDecorationTheme:InputDecorationThemeData(
+        filled:true,fillColor:surface,floatingLabelBehavior:FloatingLabelBehavior.always,
+        labelStyle:TextStyle(color:secondary,fontWeight:FontWeight.w500),
         contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:18),
-        enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:edge)),
-        focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:Colors.white)),
+        enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:border)),
+        focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:BorderSide(color:foreground)),
         border:OutlineInputBorder(borderRadius:BorderRadius.circular(12))),
-      appBarTheme:const AppBarThemeData(backgroundColor:Color(0xff0b0c0e),centerTitle:false,titleTextStyle:TextStyle(fontFamily:'Inter',fontSize:21,fontWeight:FontWeight.w600,letterSpacing:-0.6)),
-      dividerColor:edge,
-      listTileTheme:const ListTileThemeData(titleTextStyle:TextStyle(fontFamily:'Inter',fontWeight:FontWeight.w600,fontSize:15,color:Colors.white),subtitleTextStyle:TextStyle(fontFamily:'Inter',fontSize:13,height:1.55,color:muted)),
+      appBarTheme:AppBarThemeData(backgroundColor:background,foregroundColor:foreground,centerTitle:false,
+        titleTextStyle:TextStyle(color:foreground,fontFamily:'Inter',fontSize:21,fontWeight:FontWeight.w600,letterSpacing:-0.6),
+        systemOverlayStyle:systemOverlay(dark)),
+      dividerColor:border,
+      listTileTheme:ListTileThemeData(titleTextStyle:TextStyle(fontFamily:'Inter',fontWeight:FontWeight.w600,fontSize:15,color:foreground),
+        subtitleTextStyle:TextStyle(fontFamily:'Inter',fontSize:13,height:1.55,color:secondary)),
       filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(0,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)))),
-      
-      colorScheme: const ColorScheme.dark(
-        primary: Colors.white,
-        onPrimary: Colors.black,
-        secondary: Color(0xffcccccc),
-        onSecondary: Colors.black,
-        surface: Color(0xff161616),
-        onSurface: Colors.white,
-      ),
-      textTheme: ThemeData.dark().textTheme.apply(
-        fontFamily: 'Inter', bodyColor: Colors.white, displayColor: Colors.white,
-      ),
-    ),
-    home: const AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemStatusBarContrastEnforced: false,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.light,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: Shell(),
+      colorScheme:base.colorScheme.copyWith(primary:foreground,onPrimary:background,
+        secondary:secondary,onSecondary:background,surface:surface,onSurface:foreground),
+      textTheme:base.textTheme.apply(fontFamily:'Inter',bodyColor:foreground,displayColor:foreground),
+    );
+  }
+  @override
+  Widget build(BuildContext context)=>ValueListenableBuilder<ThemeMode>(
+    valueListenable:displayMode,
+    builder:(context,mode,_)=>MaterialApp(
+      title:'Ops',debugShowCheckedModeBanner:false,
+      theme:appTheme(false),darkTheme:appTheme(true),themeMode:mode,
+      home:const Shell(),
     ),
   );
 }
+
+SystemUiOverlayStyle systemOverlay(bool dark)=>SystemUiOverlayStyle(
+  statusBarColor:Colors.transparent,
+  statusBarIconBrightness:dark?Brightness.light:Brightness.dark,
+  statusBarBrightness:dark?Brightness.dark:Brightness.light,
+  systemStatusBarContrastEnforced:false,
+  systemNavigationBarColor:Colors.transparent,
+  systemNavigationBarDividerColor:Colors.transparent,
+  systemNavigationBarIconBrightness:dark?Brightness.light:Brightness.dark,
+  systemNavigationBarContrastEnforced:false,
+);
 
 class Shell extends ConsumerWidget {
   const Shell({super.key});
@@ -81,7 +96,10 @@ class Shell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final current = ref.watch(selection);
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    const line = BorderSide(color: Color(0xff242424));
+    final dark=isDark(context);
+    final foreground=Theme.of(context).colorScheme.onSurface;
+    final inactive=dark?const Color(0xffaaaaaa):const Color(0xff666666);
+    final line=BorderSide(color:dark?const Color(0xff242424):const Color(0xffdddddd));
     final page = Expanded(
       child: KeyedSubtree(
         key: ValueKey(current),
@@ -99,7 +117,7 @@ class Shell extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(border: Border(bottom: line)),
+              decoration: BoxDecoration(border: Border(bottom: line)),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
@@ -116,9 +134,9 @@ class Shell extends ConsumerWidget {
                               ref.read(selection.notifier).select(section),
                           style: TextButton.styleFrom(
                             foregroundColor: section == current
-                                ? Colors.white
-                                : const Color(0xffaaaaaa),
-                            overlayColor: Colors.white,
+                                ? foreground
+                                : inactive,
+                            overlayColor: foreground,
                             minimumSize: const Size(0, 32),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -148,7 +166,7 @@ class Shell extends ConsumerWidget {
       width: wide ? 112 : null,
       height: wide ? null : 76,
       decoration: BoxDecoration(
-        border: wide ? const Border(right: line) : const Border(top: line),
+        border: wide ? Border(right: line) : Border(top: line),
       ),
       child: Flex(
         direction: wide ? Axis.vertical : Axis.horizontal,
@@ -166,8 +184,8 @@ class Shell extends ConsumerWidget {
                         ref.read(selection.notifier).select(section),
                     style: TextButton.styleFrom(
                       foregroundColor: section == current
-                          ? Colors.white
-                          : const Color(0xffaaaaaa),
+                          ? foreground
+                          : inactive,
                       minimumSize: const Size.square(48),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 4,
@@ -183,8 +201,8 @@ class Shell extends ConsumerWidget {
                           painter: LifeSymbol(
                             section.index,
                             section == current
-                                ? Colors.white
-                                : const Color(0xffaaaaaa),
+                                ? foreground
+                                : inactive,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -200,18 +218,9 @@ class Shell extends ConsumerWidget {
     );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarIconBrightness: Brightness.light,
-        systemNavigationBarContrastEnforced: false,
-        systemStatusBarContrastEnforced: false,
-      ),
+      value: systemOverlay(dark),
       child: Scaffold(
-        backgroundColor: const Color(0xff0b0c0e),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: wide
               ? Row(children: [navigation, page])
