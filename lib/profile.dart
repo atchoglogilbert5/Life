@@ -68,7 +68,7 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context)=>ListView(
     physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(16),children:[
-      Text('Profile',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8)),
+      Text('Settings',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8)),
       const SizedBox(height:18),
       Material(color:panel,borderRadius:BorderRadius.circular(16),child:InkWell(
         key:const ValueKey('personal-profile-card'),borderRadius:BorderRadius.circular(16),onTap:details,
