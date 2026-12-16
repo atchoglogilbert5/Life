@@ -301,7 +301,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
           const Applications(preview:true),
-          if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records))
+          if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records,store:ref.read(recordsStoreProvider)))
           else Center(child:Text(error??'Loading results…')),
           const SingleChildScrollView(child:AvailabilityPage()),
           log,
@@ -310,3 +310,4 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     ]);
   }
 }
+

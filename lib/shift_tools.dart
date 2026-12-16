@@ -3,7 +3,7 @@ import 'design.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'records.dart' show RecordsStore;
 
 Future<void> openTool(BuildContext context, Widget page) =>
     Navigator.push<void>(context, MaterialPageRoute(builder: (_) => page));
@@ -29,7 +29,8 @@ Outcome automatic(String day, List<Map<String,String>> shifts) {
 }
 
 class Results extends StatefulWidget {
-  const Results({super.key, required this.shifts});
+  const Results({super.key, required this.shifts,required this.store});
+  final RecordsStore store;
   final List<Map<String,String>> shifts;
   @override
   State<Results> createState() => _ResultsState();
@@ -37,7 +38,7 @@ class Results extends StatefulWidget {
 
 class _ResultsState extends State<Results> {
   static const key = 'ops.results.v1';
-  final store = SharedPreferencesAsync();
+
   DateTime month = DateTime.now();
   Map<String,String>? marks;
   String? error;
@@ -50,7 +51,7 @@ class _ResultsState extends State<Results> {
 
   Future<void> load() async {
     try {
-      final values = Map<String,String>.from(jsonDecode(await store.getString(key) ?? '{}'));
+      final values = Map<String,String>.from(jsonDecode(await widget.store.read(key) ?? '{}'));
       if (mounted) setState(() => marks = values);
     } catch (_) {
       if (mounted) setState(() => error = 'Unable to load results');
@@ -75,7 +76,7 @@ class _ResultsState extends State<Results> {
     final next = {...marks!,day: choice};
     if (choice == 'auto') next.remove(day);
     try {
-      await store.setString(key,jsonEncode(next));
+      await widget.store.write(key,jsonEncode(next));
       if (mounted) setState(() => marks = next);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save result')));
@@ -273,3 +274,4 @@ class _ApplicationsState extends State<Applications> {
     ]));
   }
 }
+
