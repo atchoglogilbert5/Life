@@ -158,9 +158,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
     await tester.ensureVisible(find.text('AG5'));
-    await tester.tap(find.text('AG5'));
+    await tester.tap(find.byTooltip('AG5: Error'));
     await tester.pumpAndSettle();
-    expect(find.text('AG5: Inbox sync failed (FolderClosedException)'),findsOneWidget);
+    expect(find.text('Inbox sync failed (FolderClosedException)'),findsOneWidget);
   });
 
   test('Inbox shift confirmation, possible offer, cancellation and payment todos', () {
@@ -203,7 +203,9 @@ void main() {
     expect(find.byTooltip('AG5: Paused'), findsOneWidget);
     expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
-    await tester.tap(find.text('AG4'));
+    await tester.tap(find.byTooltip('AG4: Sending'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
