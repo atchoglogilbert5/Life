@@ -226,6 +226,7 @@ class MainActivity : FlutterActivity() {
 private object Mail {
     private val lock = Any()
     private val sendingActivity=java.util.concurrent.ConcurrentHashMap<String,String>()
+    private val currentApplication=java.util.concurrent.ConcurrentHashMap<String,String>()
     private val inboxActivity=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var storage: android.content.SharedPreferences? = null
     private fun prefs(c: Context) = storage ?: EncryptedSharedPreferences.create(
@@ -441,12 +442,26 @@ private object Mail {
         }
     }
 
+    private fun applicationDetails(job: JSONObject): Map<String,Any> = mapOf(
+        "company" to job.optString("company"),
+        "recipient" to job.optString("to"),
+        "subject" to job.optString("subject"),
+        "body" to job.optString("body"),
+        "status" to job.optString("status"),
+        "sentAt" to job.optLong("sentAt"))
+
     fun activity(c: Context): Map<String,Any> = synchronized(lock) {
         val root=JSONObject(prefs(c).getString("accounts","{}")!!)
         val accounts=root.keys().asSequence().associateWith { email ->
             val account=root.getJSONObject(email)
             val jobs=account.getJSONObject("jobs")
+            val current=currentApplication[email]?.let { jobs.optJSONObject(it) }
+            val recent=jobs.keys().asSequence().map { jobs.getJSONObject(it) }
+                .filter { it.optString("status")=="Sent" }
+                .sortedByDescending { it.optLong("sentAt") }.take(5).map { applicationDetails(it) }.toList()
             mapOf("sending" to sendingActivity[email].orEmpty(),
+                "currentApplication" to (current?.let { applicationDetails(it) } ?: emptyMap<String,Any>()),
+                "recentApplications" to recent,
                 "checkingInbox" to inboxActivity.contains(email),
                 "queued" to jobs.keys().asSequence().count { jobs.getJSONObject(it).optString("status")=="Queued" },
                 "sent" to account.optInt("sessionSent"),
@@ -542,7 +557,7 @@ private object Mail {
                         field("subject").isNotEmpty() && field("body").isNotEmpty() &&
                         !field("subject").contains(Regex("[\\r\\n]"))) { "Enter one recipient, a subject and a message." }
                     val jobs = account!!.getJSONObject("jobs")
-                    val job = JSONObject().put("to",to).put("subject",field("subject")).put("body",field("body"))
+                    val job = JSONObject().put("to",to).put("company",field("company")).put("subject",field("subject")).put("body",field("body"))
                     require(jobs.keys().asSequence().none {
                         val j = jobs.getJSONObject(it)
                         j.getString("to").equals(to,true) && j.getString("subject")==field("subject") &&
@@ -589,6 +604,7 @@ private object Mail {
             var stage = "Google authorization"
             if(sendingActivity.putIfAbsent(email,"Authorizing Gmail")!=null)continue
             try {
+                currentApplication[email]=pending.first()
                 val secret = tokenFor(c,email)
                 stage = "SMTP connection"
                 sendingActivity[email]="Connecting to Gmail SMTP"
@@ -598,6 +614,7 @@ private object Mail {
                     recordError(c,email,null)
                     stage = "Sending"
                     for (id in pending) {
+                        currentApplication[email]=id
                         val job = jobs.getJSONObject(id)
                         val message = MimeMessage(session).apply {
                             setFrom(InternetAddress(email))
@@ -621,7 +638,7 @@ private object Mail {
                             } else null
                         }
                         if (claimed == null) continue
-                        sendingActivity[email]="Sending to ${job.getString("to")} — ${job.getString("subject")}"
+                        sendingActivity[email]="Sending application"
                         val status = try {
                             smtp.sendMessage(message,message.allRecipients)
                             "Sent"
@@ -647,6 +664,7 @@ private object Mail {
                 recordError(c,email,detail)
                 // Connection failed before claiming. Periodic work retries queued items.
             } finally {
+                currentApplication.remove(email)
                 sendingActivity.remove(email)
             }
         }
