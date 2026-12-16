@@ -216,32 +216,56 @@ class _ApplicationsState extends State<Applications> {
     if (ok==true) await run('remove',{'email':email});
   }
 
+  String accountLabel(String email) {
+    final match = RegExp(r'^atchoglogilbert(\d*)@gmail\.com$', caseSensitive: false).firstMatch(email);
+    if (match == null) return email;
+    final number = match.group(1)!;
+    return 'AG' + (number.isEmpty ? '0' : number);
+  }
+
+  Future<void> accountActions(dynamic a) async {
+    final String email = a['email'];
+    final bool active = a['active'] == true;
+    final action = await showModalBottomSheet<String>(context: context,
+      builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(title: Text(email), subtitle: Text(active ? 'Sending enabled' : 'Paused')),
+        ListTile(leading: Icon(active ? Icons.pause : Icons.play_arrow),
+          title: Text(active ? 'Pause sending' : 'Resume sending'),
+          onTap: () => Navigator.pop(context, 'toggle')),
+        ListTile(leading: const Icon(Icons.mail_outline), title: const Text('Inbox'),
+          onTap: () => Navigator.pop(context, 'inbox')),
+        ListTile(leading: const Icon(Icons.add), title: const Text('New application'),
+          onTap: () => Navigator.pop(context, 'compose')),
+      ])));
+    if (!mounted || action == null) return;
+    if (action == 'toggle') await run('toggle', {'email':email,'active':!active});
+    if (action == 'inbox') await run('inbox', {'email':email});
+    if (action == 'compose') await compose(email);
+  }
+
   Widget accountKpis(dynamic a) {
     final String email = a['email'];
     final List jobs = a['jobs'] as List;
-    int count(String status) => jobs.where((j) => j['status'] == status).length;
-    final attention = jobs.where((j) => j['status'] != 'Queued' && j['status'] != 'Sent').length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(email, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(a['active'] == true ? 'Sending enabled' : 'Paused'),
-          value: a['active'] == true,
-          onChanged: busy ? null : (v) => run('toggle', {'email':email,'active':v}),
-        ),
-        Row(spacing: 10, children: [
-          Metric('Sent', '${count('Sent')}'),
-          Metric('Queued', '${count('Queued')}'),
-          Metric('Review', '$attention'),
-        ]),
-        Wrap(children: [
-          TextButton(onPressed: busy ? null : () => run('inbox', {'email':email}), child: const Text('Inbox')),
-          TextButton(onPressed: busy ? null : () => compose(email), child: const Text('New application')),
-        ]),
-        const Divider(),
-      ]),
+    final sent = jobs.where((j) => j['status'] == 'Sent').length;
+    final active = a['active'] == true;
+    return Semantics(
+      button: true,
+      label: accountLabel(email) + (active ? ', Sending enabled' : ', Paused') + '. Open account actions.',
+      child: InkWell(
+        onTap: busy ? null : () => accountActions(a),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            Tooltip(message: active ? 'Sending enabled' : 'Paused',
+              child: Container(width: 8, height: 8,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: active ? const Color(0xff47cf89) : muted))),
+            const SizedBox(width: 8),
+            Expanded(child: Tooltip(message: email, child: Text(accountLabel(email),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600)))),
+            Text(sent.toString(), key: ValueKey('sent-'+email),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          ])),
+      ),
     );
   }
 
@@ -276,6 +300,11 @@ class _ApplicationsState extends State<Applications> {
             if(linked.isEmpty && !busy) const Padding(
               padding:EdgeInsets.symmetric(vertical:12),
               child:Text('No accounts connected. Connect Gmail in Profile.',style:TextStyle(color:muted))),
+            if(linked.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 4),
+              child: Row(children: [
+                Expanded(child: Text('Gmail', style: TextStyle(color: muted, fontSize: 11))),
+                Text('Sent', style: TextStyle(color: muted, fontSize: 11)),
+              ])),
             for(final a in linked) accountKpis(a),
           ])),
         if(widget.calendar != null) widget.calendar!,
