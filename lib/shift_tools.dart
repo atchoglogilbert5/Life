@@ -127,9 +127,10 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.onProfile});
+  const Applications({super.key,this.settings=false,this.onProfile,this.calendar});
   final bool settings;
   final VoidCallback? onProfile;
+  final Widget? calendar;
   @override
   State<Applications> createState() => _ApplicationsState();
 }
@@ -215,6 +216,35 @@ class _ApplicationsState extends State<Applications> {
     if (ok==true) await run('remove',{'email':email});
   }
 
+  Widget accountKpis(dynamic a) {
+    final String email = a['email'];
+    final List jobs = a['jobs'] as List;
+    int count(String status) => jobs.where((j) => j['status'] == status).length;
+    final attention = jobs.where((j) => j['status'] != 'Queued' && j['status'] != 'Sent').length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(email, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(a['active'] == true ? 'Sending enabled' : 'Paused'),
+          value: a['active'] == true,
+          onChanged: busy ? null : (v) => run('toggle', {'email':email,'active':v}),
+        ),
+        Row(spacing: 10, children: [
+          Metric('Sent', '${count('Sent')}'),
+          Metric('Queued', '${count('Queued')}'),
+          Metric('Review', '$attention'),
+        ]),
+        Wrap(children: [
+          TextButton(onPressed: busy ? null : () => run('inbox', {'email':email}), child: const Text('Inbox')),
+          TextButton(onPressed: busy ? null : () => compose(email), child: const Text('New application')),
+        ]),
+        const Divider(),
+      ]),
+    );
+  }
+
   Widget account(dynamic a) {
     final String email=a['email'];
     return Card(child: Column(children: [
@@ -236,28 +266,29 @@ class _ApplicationsState extends State<Applications> {
   @override
   Widget build(BuildContext context) {
     if (!widget.settings) {
-      final linked = accounts.where((a)=>a['oauth']==true);
-      final jobs = linked.expand((a) => a['jobs'] as List);
-      final active = linked.where((a) => a['active']==true).length;
+      final linked = accounts.where((a)=>a['oauth']==true).toList();
       return ListView(padding:EdgeInsets.zero,children:[
-        DashboardSection('Applications',
+        DashboardSection('Gmail accounts',
           action: TextButton(onPressed:widget.onProfile, child:const Text('Open Profile')),
-          child: Row(spacing:10,children:[
-            Metric('Active', '$active/${linked.length}'),
-            Metric('Queued', jobs.where((j)=>j['status']=='Queued').length.toString()),
-            Metric('Sent', jobs.where((j)=>j['status']=='Sent').length.toString()),
+          child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            if(busy && linked.isEmpty) const LinearProgressIndicator(),
+            if(error!=null) Padding(padding:const EdgeInsets.only(bottom:8),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+            if(linked.isEmpty && !busy) const Padding(
+              padding:EdgeInsets.symmetric(vertical:12),
+              child:Text('No accounts connected. Connect Gmail in Profile.',style:TextStyle(color:muted))),
+            for(final a in linked) accountKpis(a),
           ])),
-        if(error!=null) Padding(padding:const EdgeInsets.all(16),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
-        if(linked.isEmpty && !busy && error==null) const Padding(
-          padding:EdgeInsets.symmetric(horizontal:32,vertical:48),
-          child:Column(children:[
-            Icon(Icons.outgoing_mail,size:38,color:muted),
-            SizedBox(height:16),
-            Text('No accounts connected',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
-            SizedBox(height:8),
-            Text('Connect Gmail in Profile to send applications and track their status here.',textAlign:TextAlign.center,style:TextStyle(color:muted)),
+        if(widget.calendar != null) widget.calendar!,
+        if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
+          DashboardSection('Application history', child: Column(children:[
+            for(final a in linked.where((a)=>(a['jobs'] as List).isNotEmpty))
+              ExpansionTile(title:Text(a['email']),children:[
+                for(final j in a['jobs'])
+                  ListTile(title: Text(j['subject']),subtitle: Text("${j['to']}\n${j['status']}"),
+                    trailing: j['status']=='Queued' ? IconButton(tooltip:'Cancel queued application',icon:const Icon(Icons.close),
+                      onPressed: busy ? null : () => run('cancel',{'email':a['email'],'id':j['id']})) : null),
+              ]),
           ])),
-        for(final a in linked) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:account(a)),
       ]);
     }
     return Container(
