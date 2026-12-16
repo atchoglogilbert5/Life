@@ -5,3 +5,7 @@
 -dontwarn java.awt.**
 -dontwarn javax.imageio.**
 -dontwarn org.xml.sax.**
+
+# Room creates this implementation reflectively during WorkManager startup.
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class app.ag5.life.ApplicationWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }
