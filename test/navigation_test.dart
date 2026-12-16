@@ -6,6 +6,7 @@ import 'package:life/navigation.dart';
 import 'package:flutter/services.dart';
 import 'package:life/symbol.dart';
 import 'package:life/records.dart';
+import 'package:life/shift_tools.dart';
 
 class MemoryRecordsStore implements RecordsStore {
   final values = <String, String>{};
@@ -71,29 +72,36 @@ void main() {
     expect(calls, ['list','list','google','test']);
   });
 
+  test('Calendar ignores legacy manual work colors and derives actual outcomes', () {
+    const day = '2026-12-16';
+    expect(calendarOutcome(day, [], {day:'sure'}), Outcome.empty);
+    expect(calendarOutcome(day, [], {day:'possible'}), Outcome.empty);
+    expect(calendarOutcome(day, [{ 'date':day, 'status':'Planned'}], {}), Outcome.possible);
+    expect(calendarOutcome(day, [{ 'date':day, 'status':'Confirmed'}], {day:'empty'}), Outcome.sure);
+    expect(calendarOutcome(day, [{ 'date':day, 'status':'Completed'}], {}), Outcome.sure);
+    expect(calendarOutcome(day, [{ 'date':day, 'status':'Cancelled'}], {}), Outcome.empty);
+    expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
+  });
+
   testWidgets('Compact phone tabs and shift editor', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Results','Availability','Work log']) {
+    for (final label in ['Results','Work log']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Open Profile'), findsOneWidget);
     expect(find.text('Paid hours'), findsNothing);
-    for (final name in ['Results','Availability','Work log']) {
+    for (final name in ['Results','Work log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
       await tester.pumpAndSettle();
       final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
-      expect(pager!.page,['Applications','Results','Availability','Work log'].indexOf(name).toDouble());
+      expect(pager!.page,['Applications','Results','Work log'].indexOf(name).toDouble());
     }
     expect(find.text('Paid hours'), findsOneWidget);
-    await tester.tap(find.text('Availability').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Add date range'), findsOneWidget);
-    await tester.tap(find.text('Work log').first);
-    await tester.pumpAndSettle();
+    expect(find.text('Availability'), findsNothing);
     await tester.tap(find.text('Add shift'));
     await tester.pumpAndSettle();
     expect(find.text('New shift'), findsOneWidget);
