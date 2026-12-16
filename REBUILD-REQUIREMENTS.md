@@ -3,7 +3,7 @@
 Sources: retrieved APP / life project context and available _ features, _ name and _ logo summaries. Full raw messages from every project chat were not available; additional undiscovered requirements may remain.
 
 - Ops name: already in manifest and MaterialApp.
-- Full Accounts Receivable / Accounts Payable labels: code updated, widget navigation tests.
+- AR / AP navigation labels with full Accounts Receivable / Accounts Payable headings: code updated, widget navigation tests.
 - Existing custom navigation icons: retained.
 - High-contrast headings: explicit onSurface color and monochrome theme; no decorative header glyph.
 - Profile: photo, full name, country, age, birthplace, highest education; read-only UI with database select and private photo access. No edit/upload/save. Live Supabase instance not configured or verified. SQL included; external provisioning required.

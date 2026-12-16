@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life/navigation.dart';
+import 'package:flutter/services.dart';
 import 'package:life/symbol.dart';
 import 'package:life/records.dart';
 
@@ -37,7 +38,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open Profile'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue with Google'));
+    await tester.tap(find.text('Connect Gmail'));
     await tester.pumpAndSettle();
     expect(find.text('Consent denied'),findsOneWidget);
     await tester.ensureVisible(find.text('Test connection'));
@@ -79,16 +80,24 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-ar')));
     await tester.pumpAndSettle();
+    expect(find.text('AR'), findsOneWidget);
+    expect(find.text('Accounts Receivable'), findsOneWidget);
     await tester.tap(find.text('Outstanding'));
     await tester.pumpAndSettle();
     expect(find.text('Received'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-ap')));
     await tester.pumpAndSettle();
+    expect(find.text('AP'), findsOneWidget);
+    expect(find.text('Accounts Payable'), findsOneWidget);
     await tester.tap(find.text('Legal & Compliance'));
     await tester.pumpAndSettle();
     expect(find.text('Payments'), findsOneWidget);
   });
   testWidgets('Android navigation keeps selection and four labeled symbols', (tester) async {
+    const mail = MethodChannel('ops/mail');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(mail, (_) async => <dynamic>[]);
+    addTearDown(() => messenger.setMockMethodCallHandler(mail, null));
     final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -110,7 +119,7 @@ void main() {
         expect(find.byKey(ValueKey(section)), findsOneWidget);
         if (section == Section.profile) {
           expect(find.text('Gmail connections'), findsOneWidget);
-          expect(find.text('Continue with Google'), findsOneWidget);
+          expect(find.text('Connect Gmail'), findsOneWidget);
           for (final label in ['Full name', 'Country', 'Age', 'Place of birth', 'Highest education']) {
             expect(find.text(label), findsOneWidget);
           }

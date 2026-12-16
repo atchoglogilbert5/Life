@@ -11,8 +11,8 @@ import 'profile.dart';
 
 enum Section {
   shifts('Shifts'),
-  ar('Accounts Receivable'),
-  ap('Accounts Payable'),
+  ar('AR'),
+  ap('AP'),
   profile('Profile');
 
   const Section(this.label);
