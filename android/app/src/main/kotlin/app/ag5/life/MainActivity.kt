@@ -343,6 +343,9 @@ private object Mail {
                                 add(FetchProfile.Item.ENVELOPE)
                                 add(FetchProfile.Item.SIZE)
                                 add(UIDFolder.FetchProfileItem.UID)
+                                add("Auto-Submitted")
+                                add("X-Autoreply")
+                                add("X-Autorespond")
                             }
                             folder.fetch(messages,metadata)
                             val since=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(90)
@@ -358,7 +361,8 @@ private object Mail {
                                     val previous=known[uid]
                                     if(previous!=null){rows.put(previous);continue}
                                     val from=m.from?.firstOrNull() as? InternetAddress ?: continue
-                                    rows.put(JSONObject().put("uid",uid).put("account",email)
+                                    val automatic=m.getHeader("Auto-Submitted")?.any{!it.trim().equals("no",true)}==true || m.getHeader("X-Autoreply")!=null || m.getHeader("X-Autorespond")!=null
+                                    rows.put(JSONObject().put("uid",uid).put("account",email).put("automatic",automatic)
                                         .put("from",from.address.orEmpty()).put("company",from.personal ?: from.address.orEmpty())
                                         .put("subject",m.subject.orEmpty()).put("body",body(m)).put("received",received))
                                 }
@@ -435,7 +439,7 @@ private object Mail {
                     val row=cached.getJSONObject(i)
                     mapOf("account" to row.optString("account"),"from" to row.optString("from"),
                         "company" to row.optString("company"),"subject" to row.optString("subject"),
-                        "body" to row.optString("body"),"received" to row.optLong("received"))
+                        "body" to row.optString("body"),"received" to row.optLong("received"),"automatic" to row.optBoolean("automatic"))
                 }
                 mapOf("email" to email,"messages" to messages,"error" to p.getString("$key:error","").orEmpty(),"syncedAt" to p.getLong("$key:at",0))
             }
