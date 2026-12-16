@@ -146,9 +146,14 @@ void main() {
     expect(find.text('Error'),findsOneWidget);
     expect(find.text('Sending'),findsOneWidget);
     expect(find.text('Inbox sync failed (FolderClosedException)'),findsNothing);
-    await tester.ensureVisible(find.byTooltip('Refresh schedule'));
-    await tester.tap(find.byTooltip('Refresh schedule'));
+    await tester.ensureVisible(find.byTooltip('Schedule refresh error'));
+    await tester.tap(find.byTooltip('Schedule refresh error'));
     await tester.pumpAndSettle();
+    expect(find.text('Schedule refresh failed'),findsOneWidget);
+    expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
     await tester.ensureVisible(find.text('Gmail accounts'));
     await tester.tap(find.text('Gmail accounts'));
     await tester.pumpAndSettle();
