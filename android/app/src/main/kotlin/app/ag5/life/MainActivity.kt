@@ -282,22 +282,33 @@ private object Mail {
                 try {
                     val token = tokenFor(c,email)
                     val rows = org.json.JSONArray()
-                    session().getStore("imaps").use { store ->
-                        store.connect("imap.gmail.com",993,email,token)
-                        val folder = store.getFolder("INBOX")
-                        folder.open(Folder.READ_ONLY)
-                        val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(90)
-                        val n = folder.messageCount
-                        for (i in n downTo maxOf(1,n-299)) {
-                            val m = folder.getMessage(i)
-                            val received = m.receivedDate?.time ?: m.sentDate?.time ?: continue
-                            if (received < since) continue
-                            if (m.size > 2000000) continue
-                            val from = m.from?.firstOrNull() as? InternetAddress ?: continue
-                            rows.put(JSONObject().put("account",email)
-                                .put("from",from.address.orEmpty()).put("company",from.personal ?: from.address.orEmpty())
-                                .put("subject",m.subject.orEmpty()).put("body",body(m))
-                                .put("received",received))
+                    for (attempt in 0..1) {
+                        try {
+                            session().getStore("imaps").use { store ->
+                                store.connect("imap.gmail.com",993,email,token)
+                                val folder = store.getFolder("INBOX")
+                                folder.open(Folder.READ_ONLY)
+                                val since = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(90)
+                                val n = folder.messageCount
+                                for (i in n downTo maxOf(1,n-299)) {
+                                    val m = folder.getMessage(i)
+                                    val received = m.receivedDate?.time ?: m.sentDate?.time ?: continue
+                                    if (received < since) continue
+                                    if (m.size > 2000000) continue
+                                    val from = m.from?.firstOrNull() as? InternetAddress ?: continue
+                                    rows.put(JSONObject().put("account",email)
+                                        .put("from",from.address.orEmpty()).put("company",from.personal ?: from.address.orEmpty())
+                                        .put("subject",m.subject.orEmpty()).put("body",body(m))
+                                        .put("received",received))
+                                }
+                            }
+                            break
+                        } catch (e: FolderClosedException) {
+                            if (attempt == 1) throw e
+                            while (rows.length() > 0) rows.remove(rows.length()-1)
+                        } catch (e: StoreClosedException) {
+                            if (attempt == 1) throw e
+                            while (rows.length() > 0) rows.remove(rows.length()-1)
                         }
                     }
                     synchronized(lock) {
