@@ -249,7 +249,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         })),
       if(shift && tab!='All') Expanded(child:switch(tab){
         'Applications'=>const Applications(),
-        'Results'=>loaded && !loadFailed ? Results(shifts:records) : Center(child:Text(error??'Loading shifts…')),
+        'Results'=>loaded && !loadFailed ? Results(shifts:records) : Center(child:Text(error??'Loading shiftsâ€¦')),
         _=>const AvailabilityPage(),
       }) else ...[
       if(shift) Container(
@@ -260,7 +260,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
             TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
             if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
           const Divider(height:18,color:edge),
-          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Unpaid / part','$unpaid')]),
+          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','â‚¬${gross.toStringAsFixed(2)}'),Metric('Unpaid / part','$unpaid')]),
         ])),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
