@@ -126,7 +126,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Overview','Work log']) {
+    for (final label in ['Overview','Work log','Indeed Crawler']) {
       expect(find.text(label), findsOneWidget);
     }
     expect(find.text('Gmail accounts'), findsOneWidget);
@@ -147,6 +147,12 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Indeed Crawler'));
+    await tester.pumpAndSettle();
+    expect(find.text('No crawler configured yet.'), findsOneWidget);
+    await tester.tap(find.text('Work log'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paid hours'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('nav-ar')));
     await tester.pumpAndSettle();
     expect(find.text('AR'), findsOneWidget);
