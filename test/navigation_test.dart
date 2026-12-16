@@ -133,6 +133,9 @@ void main() {
   });
 
   testWidgets('Schedule refresh and account-specific inbox errors', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(600, 1200);
+    addTearDown(tester.view.reset);
     messenger.setMockMethodCallHandler(mail,(call) async => call.method=='diagnostics'?[]:[
       {'email':'atchoglogilbert5@gmail.com','active':true,'oauth':true,'jobs':[]},
       {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'jobs':[]},
@@ -154,7 +157,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Gmail accounts'),-200,scrollable:find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Gmail accounts'));
     await tester.tap(find.text('Gmail accounts'));
     await tester.pumpAndSettle();
     expect(find.text('AG5: Inbox sync failed (FolderClosedException)'),findsOneWidget);
