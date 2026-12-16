@@ -48,6 +48,29 @@ void main() {
     expect(calls, ['list','list','google','test']);
   });
 
+  testWidgets('Gmail authorization is separate from checking transport', (tester) async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(mail, (call) async {
+      calls.add(call.method);
+      if (call.method == 'list') return [];
+      return [{'email':'demo@example.org','active':false,'oauth':true,'jobs':[]}];
+    });
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    expect(find.text('Connect Gmail'), findsNothing);
+    await tester.tap(find.text('Open Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Connect Gmail'));
+    await tester.pumpAndSettle();
+    expect(find.text('Google authorization granted. Use Test connection to verify inbox and sending access.'), findsOneWidget);
+    expect(find.text('Inbox and sending access verified.'), findsNothing);
+    await tester.ensureVisible(find.text('Test connection'));
+    await tester.tap(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inbox and sending access verified.'), findsOneWidget);
+    expect(calls, ['list','list','google','test']);
+  });
+
   testWidgets('Compact phone tabs and shift editor', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
