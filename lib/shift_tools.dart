@@ -147,11 +147,9 @@ class _ApplicationsState extends State<Applications> {
   void initState() {
     super.initState();
     run('list');
-    if (!widget.settings) {
-      timer = Timer.periodic(const Duration(seconds: 10), (_) {
-        if (!busy && accounts.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) run('list');
-      });
-    }
+    timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!busy && accounts.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) run('list');
+    });
   }
 
   @override
@@ -162,7 +160,7 @@ class _ApplicationsState extends State<Applications> {
 
   Future<void> run(String action,[Map<String,dynamic>? args]) async {
     if (busy || !mounted) return;
-    setState(() { busy=true; error=null; verified=null; });
+    setState(() { busy=true; if (action!='list') { error=null; verified=null; } });
     try {
       final data = await mail.invokeListMethod(action,args) ?? [];
       if (!mounted) return;
@@ -181,9 +179,9 @@ class _ApplicationsState extends State<Applications> {
         }
       }
     } on PlatformException catch (e) {
-      error=e.message;
-    } catch (_) {
-      error='Gmail unavailable on this device.';
+      error=e.message?.trim().isNotEmpty == true ? e.message : 'Gmail operation failed (${e.code}).';
+    } catch (e) {
+      error='Gmail operation failed (${e.runtimeType}).';
     } finally {
       if (mounted) setState(() => busy=false);
     }
@@ -229,6 +227,7 @@ class _ApplicationsState extends State<Applications> {
     final action = await showModalBottomSheet<String>(context: context,
       builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(title: Text(email), subtitle: Text(active ? 'Sending enabled' : 'Paused')),
+        if (accountError(a).isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal:16),child:errorMessage(accountError(a))),
         ListTile(leading: Icon(active ? Icons.pause : Icons.play_arrow),
           title: Text(active ? 'Pause sending' : 'Resume sending'),
           onTap: () => Navigator.pop(context, 'toggle')),
@@ -243,11 +242,19 @@ class _ApplicationsState extends State<Applications> {
     if (action == 'compose') await compose(email);
   }
 
+  String accountError(dynamic a) => (a['lastError'] as String?)?.trim() ?? '';
+
+  Widget errorMessage(String message) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: SelectableText(message, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+  );
+
   Widget accountKpis(dynamic a) {
     final String email = a['email'];
     final List jobs = a['jobs'] as List;
     final sent = jobs.where((j) => j['status'] == 'Sent').length;
     final active = a['active'] == true;
+    final failed = accountError(a).isNotEmpty;
     return Semantics(
       button: true,
       label: '${accountLabel(email)}${active ? ', Sending enabled' : ', Paused'}. Open account actions.',
@@ -255,9 +262,9 @@ class _ApplicationsState extends State<Applications> {
         onTap: busy ? null : () => accountActions(a),
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(children: [
-            Tooltip(message: active ? 'Sending enabled' : 'Paused',
+            Tooltip(message: failed ? accountError(a) : active ? 'Sending enabled' : 'Paused',
               child: Container(width: 8, height: 8,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: active ? const Color(0xff47cf89) : muted))),
+                decoration: BoxDecoration(shape: BoxShape.circle, color: failed ? Theme.of(context).colorScheme.error : active ? const Color(0xff47cf89) : muted))),
             const SizedBox(width: 8),
             Expanded(child: Tooltip(message: email, child: Text(accountLabel(email),
               maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -275,6 +282,7 @@ class _ApplicationsState extends State<Applications> {
       if (widget.settings) ListTile(title: Text(email),subtitle:Text(a['oauth']==true?'Connected · test connection':'Reconnect with Google'),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
       else SwitchListTile(title: Text(email),subtitle: Text(a['active'] ? 'Sending enabled' : 'Paused'),value:a['active'],
         onChanged: busy ? null : (v) => run('toggle',{'email':email,'active':v})),
+      if (accountError(a).isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal:12), child:errorMessage(accountError(a))),
       Wrap(children: [
         TextButton(onPressed: busy ? null : () => run('inbox',{'email':email}),child: const Text('Inbox')),
         if(widget.settings && a['oauth']==true) TextButton(onPressed:busy?null:()=>run('test',{'email':email}),child:const Text('Test connection')),
@@ -296,7 +304,7 @@ class _ApplicationsState extends State<Applications> {
           action: TextButton(onPressed:widget.onProfile, child:const Text('Open Profile')),
           child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             if(busy && linked.isEmpty) const LinearProgressIndicator(),
-            if(error!=null) Padding(padding:const EdgeInsets.only(bottom:8),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+            if(error!=null) errorMessage(error!),
             if(linked.isEmpty && !busy) const Padding(
               padding:EdgeInsets.symmetric(vertical:12),
               child:Text('No accounts connected. Connect Gmail in Profile.',style:TextStyle(color:muted))),
@@ -305,7 +313,10 @@ class _ApplicationsState extends State<Applications> {
                 Expanded(child: Text('Gmail', style: TextStyle(color: muted, fontSize: 11))),
                 Text('Sent', style: TextStyle(color: muted, fontSize: 11)),
               ])),
-            for(final a in linked) accountKpis(a),
+            for(final a in linked) ...[
+              accountKpis(a),
+              if(accountError(a).isNotEmpty) errorMessage('${accountLabel(a['email'])}: ${accountError(a)}'),
+            ],
           ])),
         if(widget.calendar != null) widget.calendar!,
         if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
@@ -333,7 +344,7 @@ class _ApplicationsState extends State<Applications> {
         const SizedBox(height:12),
         FilledButton(onPressed:busy?null:()=>run('google'),child:const Text('Connect Gmail')),
         if(busy) const LinearProgressIndicator(),
-        if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+        if(error!=null) errorMessage(error!),
         if(verified!=null) Text(verified!,style:const TextStyle(color:Color(0xff47cf89))),
         for(final a in accounts) account(a),
         const SizedBox(height:6),
