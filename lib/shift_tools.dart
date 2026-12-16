@@ -256,9 +256,11 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.onProfile});
+  const Applications({super.key,this.settings=false,this.onProfile,this.calendar,this.onRefresh});
   final bool settings;
   final VoidCallback? onProfile;
+  final Widget? calendar;
+  final Future<void> Function()? onRefresh;
   @override
   State<Applications> createState() => _ApplicationsState();
 }
@@ -383,57 +385,62 @@ class _ApplicationsState extends State<Applications> {
     child: SelectableText(message, style: TextStyle(color: Theme.of(context).colorScheme.error)),
   );
 
+  String sendingStatus(dynamic a) {
+    if(accountError(a).isNotEmpty) return 'Error';
+    final started=(a['sessionStartedAt'] as num?)?.toInt()??0;
+    if(a['active']!=true) return started==0?'Not started':'Paused';
+    final jobs=a['jobs'] as List;
+    return jobs.any((j)=>j['status'].toString().startsWith('Sending'))?'Sending':
+      jobs.any((j)=>j['status']=='Queued')?'Queued':'Enabled · idle';
+  }
+
+  Color statusColor(dynamic a) => accountError(a).isNotEmpty?Theme.of(context).colorScheme.error:
+    a['active']==true?const Color(0xff47cf89):muted;
+
   Widget accountKpis(dynamic a) {
-    final String email = a['email'];
-    final List jobs = a['jobs'] as List;
-    final sent = jobs.where((j) => j['status'] == 'Sent').length;
-    final active = a['active'] == true;
-    final failed = accountError(a).isNotEmpty;
-    return Semantics(
-      button: true,
-      label: '${accountLabel(email)}${active ? ', Sending enabled' : ', Paused'}. Open account actions.',
-      child: InkWell(
-        onTap: busy ? null : () => accountActions(a),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(children: [
-            Tooltip(message: failed ? accountError(a) : active ? 'Sending enabled' : 'Paused',
-              child: Container(width: 8, height: 8,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: failed ? Theme.of(context).colorScheme.error : active ? const Color(0xff47cf89) : muted))),
-            const SizedBox(width: 8),
-            Expanded(child: Tooltip(message: email, child: Text(accountLabel(email),
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600)))),
-            Text(sent.toString(), key: ValueKey('sent-$email'),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          ])),
-      ),
-    );
+    final String email=a['email'];
+    final active=a['active']==true;
+    final sent=(a['sessionSent'] as num?)?.toInt()??0;
+    final color=statusColor(a);
+    return Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
+      Expanded(child:InkWell(onTap:busy?null:()=>accountActions(a),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600)),
+        Text(sendingStatus(a),style:TextStyle(color:color,fontSize:12)),
+      ]))),
+      SizedBox(width:44,child:Text(sent.toString(),textAlign:TextAlign.center,key:ValueKey('sent-$email'),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600))),
+      IconButton(tooltip:active?'Pause sending':'Start / resume sending',onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,color:color)),
+    ]));
   }
 
   Widget account(dynamic a) {
     final String email=a['email'];
-    return Card(child: Column(children: [
-      if (widget.settings) ListTile(title: Text(email),subtitle:Text(a['oauth']==true?'Connected · test connection':'Reconnect with Google'),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
-      else SwitchListTile(title: Text(email),subtitle: Text(a['active'] ? 'Sending enabled' : 'Paused'),value:a['active'],
-        onChanged: busy ? null : (v) => run('toggle',{'email':email,'active':v})),
-      if (accountError(a).isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal:12), child:errorMessage(accountError(a))),
-      Wrap(children: [
-        TextButton(onPressed: busy ? null : () => run('inbox',{'email':email}),child: const Text('Inbox')),
-        if(widget.settings && a['oauth']==true) TextButton(onPressed:busy?null:()=>run('test',{'email':email}),child:const Text('Test connection')),
-        if (!widget.settings) TextButton(onPressed: busy ? null : () => compose(email),child: const Text('New application')),
-      ]),
-      if (!widget.settings) for (final j in a['jobs'])
-        ListTile(title: Text(j['subject']),subtitle: Text("${j['to']}\n${j['status']}"),
-          trailing: j['status']=='Queued' ? IconButton(tooltip:'Cancel queued application',icon: const Icon(Icons.close),
-            onPressed: busy ? null : () => run('cancel',{'email':email,'id':j['id']})) : null),
-    ]));
+    final linked=a['oauth']==true;
+    return Container(margin:const EdgeInsets.only(top:10),padding:const EdgeInsets.all(12),
+      decoration:BoxDecoration(border:Border.all(color:edge),borderRadius:BorderRadius.circular(12)),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Row(children:[
+          CircleAvatar(radius:18,backgroundColor:panel,child:const Icon(Icons.mail_outline,size:18)),
+          const SizedBox(width:10),
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:16)),
+            Text(email,style:const TextStyle(color:muted,fontSize:11),maxLines:1,overflow:TextOverflow.ellipsis),
+            Text(linked?'Connected':'Reconnect required',style:TextStyle(color:linked?const Color(0xff47cf89):Theme.of(context).colorScheme.error,fontSize:12)),
+          ])),
+          IconButton(tooltip:'Disconnect',onPressed:busy?null:()=>remove(email),icon:const Icon(Icons.link_off,size:19)),
+        ]),
+        if(accountError(a).isNotEmpty) errorMessage(accountError(a)),
+        Row(children:[
+          Expanded(child:TextButton.icon(onPressed:busy?null:()=>run('inbox',{'email':email}),icon:const Icon(Icons.mail_outline,size:16),label:const Text('Inbox'))),
+          if(linked) Expanded(child:TextButton(onPressed:busy?null:()=>run('test',{'email':email}),child:const Text('Test connection'))),
+        ]),
+      ]));
   }
 
   @override
   Widget build(BuildContext context) {
     if (!widget.settings) {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
-      return ListView(padding:EdgeInsets.zero,children:[
+      return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
         DashboardSection('Gmail accounts',
           action: TextButton(onPressed:widget.onProfile, child:const Text('Open Profile')),
           child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -445,7 +452,8 @@ class _ApplicationsState extends State<Applications> {
             if(linked.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 4),
               child: Row(children: [
                 Expanded(child: Text('Gmail', style: TextStyle(color: muted, fontSize: 11))),
-                Text('Sent', style: TextStyle(color: muted, fontSize: 11)),
+                SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center,style:TextStyle(color: muted,fontSize:11))),
+                SizedBox(width:48),
               ])),
             for(final a in linked) ...[
               accountKpis(a),
@@ -456,6 +464,7 @@ class _ApplicationsState extends State<Applications> {
           leading: Icon(Icons.search), title: Text('Coming soon'),
           subtitle: Text('Crawler not configured yet.'),
         )),
+        if(widget.calendar!=null) widget.calendar!,
         if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
           DashboardSection('Application history', child: Column(children:[
             for(final a in linked.where((a)=>(a['jobs'] as List).isNotEmpty))
@@ -466,7 +475,7 @@ class _ApplicationsState extends State<Applications> {
                       onPressed: busy ? null : () => run('cancel',{'email':a['email'],'id':j['id']})) : null),
               ]),
           ])),
-      ]);
+      ]));
     }
     return Container(
       padding:const EdgeInsets.all(16),
