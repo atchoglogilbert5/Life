@@ -175,6 +175,17 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "ops/activity").setMethodCallHandler { call, result ->
+            if(call.method!="status") { result.notImplemented(); return@setMethodCallHandler }
+            calendarCacheExecutor.execute {
+                try {
+                    val data=Mail.activity(applicationContext)
+                    runOnUiThread { result.success(data) }
+                } catch(e:Exception) {
+                    runOnUiThread { result.error("activity","Could not read live activity.",null) }
+                }
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "ops/mail").setMethodCallHandler { call, result ->
             if (call.method == "google") {
                 if (pending != null) {
@@ -428,6 +439,21 @@ private object Mail {
                 mapOf("email" to email,"messages" to messages,"error" to p.getString("$key:error","").orEmpty(),"syncedAt" to p.getLong("$key:at",0))
             }
         }
+    }
+
+    fun activity(c: Context): Map<String,Any> = synchronized(lock) {
+        val root=JSONObject(prefs(c).getString("accounts","{}")!!)
+        val accounts=root.keys().asSequence().associateWith { email ->
+            val account=root.getJSONObject(email)
+            val jobs=account.getJSONObject("jobs")
+            mapOf("sending" to sendingActivity[email].orEmpty(),
+                "checkingInbox" to inboxActivity.contains(email),
+                "queued" to jobs.keys().asSequence().count { jobs.getJSONObject(it).optString("status")=="Queued" },
+                "sent" to account.optInt("sessionSent"),
+                "active" to account.optBoolean("active"),
+                "error" to account.optString("lastError"))
+        }
+        mapOf("accounts" to accounts,"crawler" to mapOf("configured" to false,"running" to false,"message" to "Not configured. No jobs are being collected."))
     }
 
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
