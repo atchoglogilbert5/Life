@@ -274,7 +274,10 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
     final gross = completed.fold<double>(0, (n, r) => n + (earnings(r) ?? 0));
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
-    final log = CustomScrollView(slivers:[
+    final log = RefreshIndicator(
+      onRefresh:() async {await load(); if(income) await inboxSync.refresh();},
+      child:CustomScrollView(physics:const AlwaysScrollableScrollPhysics(),slivers:[
+      if(income && tab!='Received') const SliverToBoxAdapter(child:ReceivableInbox()),
         if(shift) SliverToBoxAdapter(child:
           DashboardSection('Work log',
             action:Row(mainAxisSize:MainAxisSize.min,children:[
@@ -305,7 +308,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         ));
       }),
       const SliverToBoxAdapter(child:SizedBox(height:20)),
-    ]);
+    ]));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
@@ -328,11 +331,11 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
-          ListView(padding:EdgeInsets.zero,children:[
+          RefreshIndicator(onRefresh:() async {await load(); await inboxSync.refresh();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
             if (loaded && !loadFailed)
               Results(shifts:records,store:ref.read(recordsStoreProvider))
             else Center(child:Text(error??'Loading results…')),
-          ]),
+          ])),
           Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
           log,
         ],
