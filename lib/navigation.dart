@@ -11,8 +11,7 @@ import 'records.dart';
 import 'profile.dart';
 
 enum Section {
-  shifts('Shifts'),
-  money('Accounting'),
+  shifts('Home'),
   profile('Settings');
 
   const Section(this.label);
@@ -103,8 +102,7 @@ class Shell extends ConsumerWidget {
       child: KeyedSubtree(
         key: ValueKey(current),
         child: switch (current) {
-          Section.shifts => const RecordsPage(kind: RecordKind.shift),
-          Section.money => const MoneyPage(),
+          Section.shifts => const HomePage(),
           Section.profile => const ProfilePage(),
         },
       ),
@@ -148,7 +146,7 @@ class Shell extends ConsumerWidget {
                               letterSpacing: 0,
                             ),
                           ),
-                          child: Text(section.label),
+                          child: Tooltip(message:section.label,child:CustomPaint(size:const Size.square(24),painter:LifeSymbol(section==Section.profile?3:0,section==current?foreground:inactive))),
                         ),
                       ),
                   ],
@@ -162,7 +160,7 @@ class Shell extends ConsumerWidget {
     }
     final navigation = Container(
       width: wide ? 112 : null,
-      height: wide ? null : 76,
+      height: wide ? null : 56,
       decoration: BoxDecoration(
         border: wide ? Border(right: line) : Border(top: line),
       ),
@@ -176,6 +174,7 @@ class Shell extends ConsumerWidget {
               child: Center(
                 child: Semantics(
                   selected: current == section,
+                  label:section.label,
                   child: TextButton(
                     key: ValueKey('nav-${section.name}'),
                     onPressed: () =>
@@ -191,22 +190,10 @@ class Shell extends ConsumerWidget {
                       ),
                       textStyle: const TextStyle(fontFamily:'Inter',fontWeight:FontWeight.w500,fontSize: 11, height: 1.2),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CustomPaint(
-                          size: const Size.square(24),
-                          painter: LifeSymbol(
-                            section == Section.profile ? 3 : section.index,
-                            section == current
-                                ? foreground
-                                : inactive,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        SizedBox(height:30,child:Text(section.label, textAlign: TextAlign.center, maxLines: 2)),
-                      ],
-                    ),
+                    child: Tooltip(message:section.label,child:CustomPaint(
+                      size:const Size.square(24),
+                      painter:LifeSymbol(section==Section.profile?3:0,section==current?foreground:inactive),
+                    )),
                   ),
                 ),
               ),
