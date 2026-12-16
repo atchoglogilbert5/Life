@@ -215,60 +215,41 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Crawler'), findsOneWidget);
-    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Overview'), findsNothing);
     expect(find.text('Work Log'), findsOneWidget);
   });
 
-  testWidgets('Compact phone tabs and shift editor', (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 760);
+  testWidgets('Home contains Work, Work Log and Accounting in one scroll', (tester) async {
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(360,760);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Overview','Work Log']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    expect(find.text('No connected accounts'), findsOneWidget);
-    expect(find.text('Paid hours'), findsNothing);
-    for (final name in ['Work Log']) {
-      await tester.fling(find.byType(PageView),const Offset(-290,0),900);
-      await tester.pumpAndSettle();
-      final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
-      expect(pager!.page,['Overview','Work Log'].indexOf(name).toDouble());
-    }
-    expect(find.text('Paid hours'), findsOneWidget);
-    expect(find.text('Availability'), findsNothing);
+    expect(find.text('Work'),findsOneWidget);
+    expect(find.text('Overview'),findsNothing);
+    expect(find.text('Work Log'),findsOneWidget);
+    expect(find.text('Accounting'),findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-money')),findsNothing);
+    expect(find.byType(PageView),findsNothing);
+    expect(tester.getTopLeft(find.text('Work')).dy,lessThan(tester.getTopLeft(find.text('Work Log')).dy));
+    expect(tester.getTopLeft(find.text('Work Log')).dy,lessThan(tester.getTopLeft(find.text('Accounting')).dy));
+    await tester.ensureVisible(find.text('Add shift'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
     await tester.pumpAndSettle();
-    expect(find.text('New shift'), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('New shift'),findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
-    expect(find.text('Crawler'), findsOneWidget);
-    expect(find.byTooltip('Crawler: Not configured'), findsOneWidget);
-    await tester.tap(find.text('Work Log'));
-    await tester.pumpAndSettle();
-    expect(find.text('Paid hours'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('nav-money')));
-    await tester.pumpAndSettle();
-    expect(find.text('AR'), findsNothing);
-    expect(find.text('AP'), findsNothing);
-    expect(find.text('Accounts Receivable'), findsOneWidget);
-    expect(find.text('Accounts Payable'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
-    expect(find.text('Outstanding'),findsNothing);
-    expect(find.text('Received'),findsNothing);
-    expect(find.text('Legal & Compliance'),findsNothing);
-    expect(find.text('Payments'),findsNothing);
+    expect(find.text('Accounts Receivable'),findsOneWidget);
+    expect(find.text('Bank Accounts'),findsOneWidget);
+    expect(find.text('Accounts Payable'),findsOneWidget);
     expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
     expect(tester.getTopLeft(find.text('Bank Accounts')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
     expect(find.byTooltip('Refresh AR'),findsOneWidget);
     expect(find.byTooltip('Refresh AP'),findsOneWidget);
     expect(find.byTooltip('Add record'),findsNothing);
   });
-  testWidgets('Android navigation keeps selection and three labeled symbols', (tester) async {
+  testWidgets('Android navigation keeps selection and two unlabeled symbols', (tester) async {
 
     final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -284,7 +265,7 @@ void main() {
       for (final section in Section.values) {
         final item = find.byKey(ValueKey('nav-${section.name}'));
         expect(item, findsOneWidget);
-        expect(find.descendant(of: item, matching: find.text(section.label)), findsOneWidget);
+        expect(find.descendant(of:item,matching:find.text(section.label)),findsNothing);
         await tester.tap(item);
         await tester.pumpAndSettle();
         selected = section;
@@ -306,7 +287,7 @@ void main() {
           expect(find.text('Save'), findsNothing);
         }
         final symbols = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).where((p) => p.painter is LifeSymbol).toList();
-        expect(symbols.length, 3);
+        expect(symbols.length, 2);
         for (final paint in symbols) {
           final symbol = paint.painter! as LifeSymbol;
           expect(paint.size, const Size.square(24));
