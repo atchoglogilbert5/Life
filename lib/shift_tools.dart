@@ -72,9 +72,11 @@ class InboxSync extends ChangeNotifier {
   Future<void> _refresh() async {
     loading=true; failure=null; notifyListeners();
     try {
-      snapshot=await InboxSnapshot.fetch(false);
+      snapshot=await InboxSnapshot.fetch(false).timeout(const Duration(seconds:5));
       notifyListeners();
-      snapshot=await InboxSnapshot.fetch(true);
+      snapshot=await InboxSnapshot.fetch(true).timeout(const Duration(seconds:60));
+    } on TimeoutException {
+      failure='Inbox sync timed out. Retry when your connection is stable.';
     } catch(e) {
       failure=e is PlatformException ? e.message??e.code : 'Inbox sync unavailable.';
     } finally { loading=false; notifyListeners(); }
@@ -226,6 +228,20 @@ class _ResultsState extends State<Results> {
     return IconButton(tooltip:'Refresh schedule',onPressed:()=>inboxSync.refresh(),icon:const Icon(Icons.refresh));
   }
 
+  Widget scheduleErrorBox()=>Container(
+    width:double.infinity,
+    margin:const EdgeInsets.only(bottom:8),
+    padding:const EdgeInsets.all(10),
+    decoration:BoxDecoration(
+      border:Border.all(color:Theme.of(context).colorScheme.error.withValues(alpha:.5)),
+      borderRadius:BorderRadius.circular(9),
+    ),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      for(final message in scheduleErrors)
+        Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Text(message,style:TextStyle(color:Theme.of(context).colorScheme.error,fontSize:12))),
+    ]),
+  );
+
   Widget dot(Outcome o) => Container(width: 14, height: 14,
     decoration: BoxDecoration(color: o.color, shape: BoxShape.circle, border: Border.all(color: Colors.white54)));
 
@@ -264,6 +280,7 @@ class _ResultsState extends State<Results> {
     return DashboardSection('Schedule', action:scheduleRefreshButton(), child: marks == null
       ? Text(error??'')
       : Column(children: [
+        if(!inboxSync.loading && scheduleErrors.isNotEmpty) scheduleErrorBox(),
         Row(children: [
           IconButton(tooltip: 'Previous month',icon: const Icon(Icons.chevron_left),onPressed: () => setState(() => month = DateTime(month.year,month.month-1))),
           Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleMedium))),
@@ -491,14 +508,17 @@ class _ApplicationsState extends State<Applications> {
     final String email=a['email'];
     final active=a['active']==true;
     final color=statusColor(a);
-    return Row(children:[
-      Expanded(child:InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
-        Expanded(child:Text(accountLabel(email),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600))),
-        Text(sendingStatus(a),key:ValueKey('summary-status-$email'),style:TextStyle(color:color,fontSize:13)),
-      ])))),
+    return Row(mainAxisSize:MainAxisSize.min,children:[
+      InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(mainAxisSize:MainAxisSize.min,children:[
+        Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)),
+        const SizedBox(width:4),
+        Text(sendingStatus(a),key:ValueKey('summary-status-$email'),style:TextStyle(color:color,fontSize:11)),
+      ]))),
       IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
         onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
-        icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:21,color:color)),
+        constraints:const BoxConstraints.tightFor(width:34,height:40),
+        padding:EdgeInsets.zero,
+        icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:19,color:color)),
     ]);
   }
 
@@ -509,13 +529,30 @@ class _ApplicationsState extends State<Applications> {
     ]),
   ));
 
-  Widget crawlerSummary()=>Row(children:[
-    Expanded(child:InkWell(onTap:crawlerDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
-      const Expanded(child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600))),
-      Text('Not configured',style:TextStyle(color:Theme.of(context).colorScheme.error,fontSize:13)),
-    ])))),
-    const IconButton(tooltip:'Crawler unavailable',onPressed:null,icon:Icon(Icons.pause_circle_outline,size:21)),
+  Widget crawlerSummary()=>Row(mainAxisSize:MainAxisSize.min,children:[
+    InkWell(onTap:crawlerDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(mainAxisSize:MainAxisSize.min,children:[
+      const Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600,fontSize:12)),
+      const SizedBox(width:4),
+      Text('Not configured',style:TextStyle(color:Theme.of(context).colorScheme.error,fontSize:11)),
+    ]))),
+    const IconButton(tooltip:'Crawler unavailable',onPressed:null,constraints:BoxConstraints.tightFor(width:34,height:40),
+      padding:EdgeInsets.zero,icon:Icon(Icons.pause_circle_outline,size:19)),
   ]);
+
+  Widget overviewControls(List linked)=>Padding(
+    padding:const EdgeInsets.fromLTRB(16,0,16,8),
+    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(mainAxisSize:MainAxisSize.min,children:[
+        if(linked.isEmpty) TextButton(onPressed:applicationDetails,child:const Text('No connected accounts')),
+        for(final a in linked) ...[accountSummary(a),const SizedBox(width:8)],
+        crawlerSummary(),
+      ])),
+      if(error!=null) errorMessage(error!),
+      for(final a in linked)
+        if((a['lastError'] as String?)?.trim().isNotEmpty==true)
+          errorMessage('${accountLabel(a['email'])}: ${a['lastError']}'),
+    ]),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -523,13 +560,7 @@ class _ApplicationsState extends State<Applications> {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
       return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
         if(!widget.details) ...[
-          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,8),child:Column(children:[
-            if(linked.isEmpty) ListTile(contentPadding:EdgeInsets.zero,onTap:applicationDetails,
-              title:Text(error==null?'No connected accounts':'Error',style:TextStyle(color:error==null?mutedColor(context):Theme.of(context).colorScheme.error)),
-              trailing:const Icon(Icons.chevron_right)),
-            for(final a in linked) accountSummary(a),
-            crawlerSummary(),
-          ])),
+          overviewControls(linked),
           if(widget.calendar!=null) widget.calendar!,
         ] else ...[
           DashboardSection('Gmail accounts',
