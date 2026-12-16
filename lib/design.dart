@@ -74,7 +74,7 @@ class DashboardSection extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
     padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: edgeColor(context))),
+    decoration: BoxDecoration(color: panelColor(context), borderRadius: BorderRadius.circular(16), border: Border.all(color: edgeColor(context))),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(height: 48, child: Row(children: [
         Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
