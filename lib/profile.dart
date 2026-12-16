@@ -71,20 +71,29 @@ class _ProfilePageState extends State<ProfilePage> {
     physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(16),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8)),
       const SizedBox(height:18),
-      Material(color:panelColor(context),borderRadius:BorderRadius.circular(16),child:InkWell(
-        key:const ValueKey('personal-profile-card'),borderRadius:BorderRadius.circular(16),onTap:details,
-        child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
-          portrait(54),const SizedBox(width:14),
-          Expanded(child:Text(profile?['full_name']?.toString()??'Personal profile',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:17))),
-          Icon(Icons.chevron_right,color:mutedColor(context)),
-        ])),
-      )),
-      const SizedBox(height:16),
-      const Applications(settings:true),
-      const SizedBox(height:16),
-      const AppearanceEntry(),
-      const SizedBox(height:16),
-      const BackupPanel(),
+      Material(color:panelColor(context),borderRadius:BorderRadius.circular(14),child:Column(children:[
+        ListTile(key:const ValueKey('personal-profile-card'),leading:const Icon(Icons.person_outline),title:const Text('Profile'),trailing:const Icon(Icons.chevron_right),onTap:details),
+        const Divider(height:1,indent:16,endIndent:16),
+        ListTile(leading:const Icon(Icons.mail_outline),title:const Text('Connected Gmail Accounts'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const GmailSettingsPage())),
+        const Divider(height:1,indent:16,endIndent:16),
+        ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Backup'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const BackupSettingsPage())),
+        const Divider(height:1,indent:16,endIndent:16),
+        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('Appearance'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const AppearancePage())),
+      ])),
     ],
   );
+}
+
+class GmailSettingsPage extends StatelessWidget {
+  const GmailSettingsPage({super.key});
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Connected Gmail Accounts')),
+    body:ListView(padding:const EdgeInsets.all(16),children:const [Applications(settings:true)]));
+}
+
+class BackupSettingsPage extends StatelessWidget {
+  const BackupSettingsPage({super.key});
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Backup')),
+    body:ListView(padding:const EdgeInsets.all(16),children:const [BackupPanel()]));
 }
