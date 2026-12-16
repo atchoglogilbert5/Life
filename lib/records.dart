@@ -65,7 +65,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   String? error;
   String? filterDate;
   String tab = 'All';
-  static const pages = ['Overview','Work log'];
+  static const pages = ['Overview','Work log','Indeed Crawler'];
   final pager = PageController(keepPage:false);
   int page = 0;
 
@@ -335,6 +335,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
                 : Center(child:Text(error??'Loading results…')),
           ),
           log,
+          const Center(child: Text('No crawler configured yet.')),
         ],
       ) : log),
     ]);
