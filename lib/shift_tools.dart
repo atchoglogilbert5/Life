@@ -362,7 +362,7 @@ class _ApplicationsState extends State<Applications> {
     final bool active = a['active'] == true;
     final action = await showModalBottomSheet<String>(context: context,
       builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(title: Text(email), subtitle: Text(active ? 'Sending enabled' : 'Paused')),
+        ListTile(title: Text(email), subtitle: Text(sendingStatus(a))),
         if (accountError(a).isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal:16),child:errorMessage(accountError(a))),
         ListTile(leading: Icon(active ? Icons.pause : Icons.play_arrow),
           title: Text(active ? 'Pause sending' : 'Resume sending'),
@@ -387,15 +387,12 @@ class _ApplicationsState extends State<Applications> {
 
   String sendingStatus(dynamic a) {
     if(accountError(a).isNotEmpty) return 'Error';
-    final started=(a['sessionStartedAt'] as num?)?.toInt()??0;
-    if(a['active']!=true) return started==0?'Not started':'Paused';
-    final jobs=a['jobs'] as List;
-    return jobs.any((j)=>j['status'].toString().startsWith('Sending'))?'Sending':
-      jobs.any((j)=>j['status']=='Queued')?'Queued':'Enabled · idle';
+    return a['active']==true?'Sending':'Paused';
   }
 
-  Color statusColor(dynamic a) => accountError(a).isNotEmpty?Theme.of(context).colorScheme.error:
-    a['active']==true?const Color(0xff47cf89):mutedColor(context);
+  Color statusColor(dynamic a) => accountError(a).isNotEmpty?const Color(0xffe65353):
+    a['active']==true?(isDark(context)?const Color(0xff47cf89):const Color(0xff16844b)):
+      (isDark(context)?const Color(0xffffd85c):const Color(0xffa66d00));
 
   Widget accountKpis(dynamic a) {
     final String email=a['email'];
@@ -408,7 +405,7 @@ class _ApplicationsState extends State<Applications> {
         Text(sendingStatus(a),style:TextStyle(color:color,fontSize:12)),
       ]))),
       SizedBox(width:44,child:Text(sent.toString(),textAlign:TextAlign.center,key:ValueKey('sent-$email'),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w600))),
-      IconButton(tooltip:active?'Pause sending':'Start / resume sending',onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,color:color)),
+      IconButton(tooltip:active?'Pause sending':'Resume sending',onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,color:color)),
     ]));
   }
 
@@ -486,7 +483,7 @@ class _ApplicationsState extends State<Applications> {
           Expanded(child:Text('Gmail connections',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
         ]),
         const SizedBox(height:8),
-        Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start paused.',style:TextStyle(color:mutedColor(context),fontSize:13,height:1.45)),
+        Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start sending automatically. Pause to stop queued sending.',style:TextStyle(color:mutedColor(context),fontSize:13,height:1.45)),
         const SizedBox(height:12),
         FilledButton(onPressed:busy?null:()=>run('google'),child:const Text('Connect Gmail')),
         if(busy) const LinearProgressIndicator(),
