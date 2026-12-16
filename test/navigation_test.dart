@@ -83,23 +83,23 @@ void main() {
     expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
   });
 
-  testWidgets('Overview shows separate account KPIs above the calendar', (tester) async {
+  testWidgets('Overview shows one Sent count per Gmail above the calendar', (tester) async {
     messenger.setMockMethodCallHandler(mail, (call) async => [
-      {'email':'first@example.org','active':true,'oauth':true,'jobs':[
+      {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'jobs':[
         {'id':'1','to':'a@example.org','subject':'A','status':'Sent'},
         {'id':'2','to':'b@example.org','subject':'B','status':'Queued'}]},
-      {'email':'second@example.org','active':false,'oauth':true,'jobs':[]},
+      {'email':'atchoglogilbert5@gmail.com','active':false,'oauth':true,'jobs':[]},
     ]);
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    expect(find.text('first@example.org'), findsWidgets);
-    expect(find.text('second@example.org'), findsOneWidget);
-    expect(find.text('Sent'), findsNWidgets(2));
-    expect(find.text('Queued'), findsNWidgets(2));
-    expect(find.text('Review'), findsNWidgets(2));
-    await tester.drag(find.byType(ListView).first, const Offset(0,-350));
-    await tester.pumpAndSettle();
-    expect(find.text('Results'), findsOneWidget);
+    expect(find.text('AG4'), findsOneWidget);
+    expect(find.text('AG5'), findsOneWidget);
+    expect(find.text('Sent'), findsOneWidget);
+    expect(find.text('Queued'), findsNothing);
+    expect(find.text('Review'), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert4@gmail.com'))).data, '1');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
+    expect(tester.getTopLeft(find.text('AG4')).dy, lessThan(tester.getTopLeft(find.text('Results')).dy));
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Work log'), findsOneWidget);
   });
