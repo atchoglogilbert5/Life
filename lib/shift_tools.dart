@@ -356,6 +356,11 @@ class _ApplicationsState extends State<Applications> {
   static const mail = MethodChannel('ops/mail');
   List accounts = [];
   final retryingAccounts=<String>{};
+  static const activityChannel=MethodChannel('ops/activity');
+  final liveActivity=ValueNotifier<Map<dynamic,dynamic>>({});
+  bool activityBusy=false;
+  bool crawlerChecking=false;
+  Timer? activityTimer;
   bool busy = false;
   String? error;
   String? verified;
@@ -366,6 +371,8 @@ class _ApplicationsState extends State<Applications> {
     super.initState();
     inboxSync.addListener(inboxChanged);
     run('list');
+    refreshActivity();
+    activityTimer=Timer.periodic(const Duration(seconds:2),(_)=>refreshActivity());
     timer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!busy && ModalRoute.of(context)?.isCurrent == true) run('list');
     });
@@ -373,10 +380,27 @@ class _ApplicationsState extends State<Applications> {
 
   void inboxChanged(){if(mounted)setState((){});}
 
+  Future<void> refreshActivity() async {
+    if(activityBusy||!mounted)return;
+    activityBusy=true;
+    try {
+      final value=await activityChannel.invokeMapMethod<dynamic,dynamic>('status');
+      if(mounted&&value!=null){liveActivity.value=value;setState((){});}
+    } catch(_) {
+      // Do not infer activity from the enabled flag when the live channel is unavailable.
+      if(mounted){liveActivity.value={};setState((){});}
+    } finally {activityBusy=false;}
+  }
+
+  Map<dynamic,dynamic> activityFor(String email)=>(liveActivity.value['accounts'] as Map?)?[email] as Map? ?? {};
+  bool isWorking(String email){final activity=activityFor(email);return (activity['sending'] as String?)?.isNotEmpty==true||activity['checkingInbox']==true;}
+
   @override
   void dispose() {
     inboxSync.removeListener(inboxChanged);
     timer?.cancel();
+    activityTimer?.cancel();
+    liveActivity.dispose();
     super.dispose();
   }
 
@@ -483,8 +507,13 @@ class _ApplicationsState extends State<Applications> {
   );
 
   String sendingStatus(dynamic a) {
+    final email=a['email'].toString();
+    if(retryingAccounts.contains(email))return 'Retrying';
+    final activity=activityFor(email);
+    if((activity['sending'] as String?)?.isNotEmpty==true)return 'Sending';
+    if(activity['checkingInbox']==true)return 'Checking inbox';
     if(accountError(a).isNotEmpty) return 'Error';
-    return a['active']==true?'Sending':'Paused';
+    return a['active']==true?'Enabled · idle':'Paused';
   }
 
   Color statusColor(dynamic a) => accountError(a).isNotEmpty?const Color(0xffe65353):
@@ -541,16 +570,32 @@ class _ApplicationsState extends State<Applications> {
     final active=a['active']==true;
     final issue=accountError(a);
     final action=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text('${accountLabel(email)} — ${sendingStatus(a)}'),
+      title:Text(accountLabel(email)),
       scrollable:true,
-      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(email),
-        const SizedBox(height:8),
-        if(issue.isNotEmpty) SelectableText(issue,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-        if(issue.isEmpty) Text(active?'Sending enabled. Queued applications are sent automatically.':'Sending paused.'),
-        const SizedBox(height:8),
-        Text("Sent this session: ${a['sessionSent']??0}"),
-      ]),
+      content:ValueListenableBuilder<Map<dynamic,dynamic>>(valueListenable:liveActivity,builder:(context,value,_){
+        final activity=activityFor(email);
+        final sending=activity['sending'] as String? ?? '';
+        final checking=activity['checkingInbox']==true;
+        final status=activity.isEmpty?'Live activity unavailable':sending.isNotEmpty?sending:checking?'Checking Gmail inbox':(activity['active']==true?'Enabled — idle':'Sending paused');
+        final jobs=a['jobs'] as List? ?? [];
+        final queued=activity['queued']??jobs.where((j)=>j['status']=='Queued').length;
+        final liveError=activity['error'] as String? ?? '';
+        final inboxError=inboxSync.snapshot.accountErrors[email.toLowerCase()]??'';
+        final displayedError=activity.isEmpty?issue:[if(liveError.isNotEmpty)liveError,if(inboxError.isNotEmpty&&inboxError!=liveError)inboxError].join('\n');
+        return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(email),
+          const SizedBox(height:12),
+          Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            if(sending.isNotEmpty||checking)const Padding(padding:EdgeInsets.only(right:8,top:2),child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2))),
+            Expanded(child:Text(status,style:const TextStyle(fontWeight:FontWeight.w600))),
+          ]),
+          if(sending.isNotEmpty&&checking)const Text('Also checking inbox'),
+          if(displayedError.isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:SelectableText(displayedError,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+          const SizedBox(height:12),
+          Text('Queued: $queued'),
+          Text("Sent this session: ${activity['sent']??a['sessionSent']??0}"),
+        ]);
+      }),
       actionsPadding:const EdgeInsets.fromLTRB(6,0,6,8),
       actions:[Row(children:[
         for(final action in <String,String>{'details':'Details',if(issue.isNotEmpty)'retry':'Retry','toggle':active?'Pause':'Resume','close':'Close'}.entries)
@@ -584,7 +629,7 @@ class _ApplicationsState extends State<Applications> {
     final status=sendingStatus(a);
     return Row(mainAxisSize:MainAxisSize.min,children:[
       InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
-      if(retryingAccounts.contains(email)) SizedBox(key:ValueKey('summary-status-$email'),width:28,height:40,child:Center(child:Semantics(label:'${accountLabel(email)}: Retrying',child:const SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2)))))
+      if(retryingAccounts.contains(email)||isWorking(email)) SizedBox(key:ValueKey('summary-status-$email'),width:28,height:40,child:InkWell(onTap:retryingAccounts.contains(email)?null:()=>accountStatusPopup(a),child:Center(child:Semantics(label:'${accountLabel(email)}: $status',child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2,color:retryingAccounts.contains(email)?color:const Color(0xff47cf89)))))))
       else IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
         onPressed:()=>accountStatusPopup(a),constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(status=='Error'?Icons.error_outline:active?Icons.send_outlined:Icons.pause_circle_outline,color:color,size:18)),
@@ -596,16 +641,24 @@ class _ApplicationsState extends State<Applications> {
   }
 
   Future<void> crawlerDetails() async {
-    await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+    final retry=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Indeed Crawler'),
-      content:const Text('Not configured. The crawler has not been implemented. No jobs are being collected.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
+      content:ValueListenableBuilder<Map<dynamic,dynamic>>(valueListenable:liveActivity,builder:(context,value,_){
+        final crawler=value['crawler'] as Map?;
+        return Text(crawler?['message']?.toString()??'Crawler status unavailable. No active crawler is configured.');
+      }),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Retry')),TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Close'))],
     ));
+    if(retry==true&&mounted){
+      setState(()=>crawlerChecking=true);
+      try{await refreshActivity();}finally{if(mounted)setState(()=>crawlerChecking=false);}
+    }
   }
 
   Widget crawlerSummary()=>Row(mainAxisSize:MainAxisSize.min,children:[
     InkWell(onTap:crawlerDetails,child:const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
-    IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:28,height:40),
+    if(crawlerChecking||(liveActivity.value['crawler'] as Map?)?['running']==true) const SizedBox(width:28,height:40,child:Center(child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2))))
+    else IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:28,height:40),
       padding:EdgeInsets.zero,icon:Icon(Icons.error_outline,color:Theme.of(context).colorScheme.error,size:18)),
     const IconButton(tooltip:'Crawler unavailable',onPressed:null,constraints:BoxConstraints.tightFor(width:28,height:40),
       padding:EdgeInsets.zero,icon:Icon(Icons.pause_circle_outline,size:18)),
