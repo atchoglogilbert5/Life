@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:life/symbol.dart';
 import 'package:life/records.dart';
 import 'package:life/shift_tools.dart';
+import 'package:life/calendar_mail.dart';
 
 class MemoryRecordsStore implements RecordsStore {
   final values = <String, String>{};
@@ -92,6 +93,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('SMTP failed (MessagingException)'), findsOneWidget);
+  });
+
+  test('Inbox shift confirmation, possible offer, cancellation and payment todos', () {
+    final date=DateTime(2026,12,16,12);
+    InboxMail row(String subject,String body,{int hours=0})=>InboxMail('demo@example.org','work@example.org','MKS',subject,body,date.add(Duration(hours:hours)));
+    final offer=row('Schicht 18.12.2026','Bist du verfügbar?');
+    final confirmed=row('Einsatz 19.12.2026','Du bist verbindlich gebucht.');
+    final cancel=row('Re: Einsatz 19.12.2026','Abgesagt',hours:1);
+    expect(classifyMail([offer,confirmed]).map((m)=>m.outcome),[MailOutcome.possible,MailOutcome.confirmed]);
+    expect(inboxOutcome('2026-12-19',[],{},classifyMail([confirmed,cancel])),Outcome.empty);
+    expect(inboxOutcome('2026-12-18',[],{},classifyMail([offer])),Outcome.possible);
+    expect(paymentTodos([row('Lohnabrechnung','Bitte prüfen')]).single.action,'Review payslip / check bank receipt');
   });
 
   test('Calendar ignores legacy manual work colors and derives actual outcomes', () {
