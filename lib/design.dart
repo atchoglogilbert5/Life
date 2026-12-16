@@ -76,7 +76,7 @@ class DashboardSection extends StatelessWidget {
         Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
         ?action,
       ])),
-      child,
+      Material(type: MaterialType.transparency, child: child),
     ]),
   );
 }
