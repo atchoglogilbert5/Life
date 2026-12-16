@@ -1,4 +1,5 @@
 import 'backup.dart';
+import 'appearance.dart';
 import 'package:material_ui/material_ui.dart';
 import 'design.dart';
 import 'shift_tools.dart';
@@ -41,7 +42,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget portrait(double size)=>SizedBox.square(dimension:size,child:ClipOval(
-    child:photoUrl==null?ColoredBox(color:panel,child:Icon(Icons.person_outline,size:size*.6)):
+    child:photoUrl==null?ColoredBox(color:panelColor(context),child:Icon(Icons.person_outline,size:size*.6)):
       Image.network(photoUrl!,fit:BoxFit.cover,errorBuilder:(_,_,_)=>Icon(Icons.person_outline,size:size*.6)),
   ));
 
@@ -53,14 +54,14 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height:16),
         Center(child:Text(profile?['full_name']?.toString()??'Personal profile',style:Theme.of(context).textTheme.titleLarge)),
         const SizedBox(height:24),
-        Container(decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16)),child:Column(children:[
+        Container(decoration:BoxDecoration(color:panelColor(context),borderRadius:BorderRadius.circular(16)),child:Column(children:[
           for(final entry in const {'Full name':'full_name','Country':'country','Age':'age','Place of birth':'place_of_birth','Highest education':'highest_education'}.entries)
             Padding(padding:const EdgeInsets.all(16),child:Row(children:[
-              Expanded(child:Text(entry.key,style:const TextStyle(color:muted))),
+              Expanded(child:Text(entry.key,style:TextStyle(color:mutedColor(context)))),
               Expanded(child:Text(profile?[entry.value]?.toString()??'—',textAlign:TextAlign.end)),
             ])),
         ])),
-        if(profile==null) const Padding(padding:EdgeInsets.only(top:12),child:Text('Profile data is unavailable. The account must have a provisioned, signed-in profile.',style:TextStyle(color:muted))),
+        if(profile==null) Padding(padding:EdgeInsets.only(top:12),child:Text('Profile data is unavailable. The account must have a provisioned, signed-in profile.',style:TextStyle(color:mutedColor(context)))),
       ]),
     )));
   }
@@ -70,16 +71,18 @@ class _ProfilePageState extends State<ProfilePage> {
     physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(16),children:[
       Text('Settings',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8)),
       const SizedBox(height:18),
-      Material(color:panel,borderRadius:BorderRadius.circular(16),child:InkWell(
+      Material(color:panelColor(context),borderRadius:BorderRadius.circular(16),child:InkWell(
         key:const ValueKey('personal-profile-card'),borderRadius:BorderRadius.circular(16),onTap:details,
         child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[
           portrait(54),const SizedBox(width:14),
           Expanded(child:Text(profile?['full_name']?.toString()??'Personal profile',style:const TextStyle(fontWeight:FontWeight.w600,fontSize:17))),
-          const Icon(Icons.chevron_right,color:muted),
+          Icon(Icons.chevron_right,color:mutedColor(context)),
         ])),
       )),
       const SizedBox(height:16),
       const Applications(settings:true),
+      const SizedBox(height:16),
+      const AppearanceEntry(),
       const SizedBox(height:16),
       const BackupPanel(),
     ],
