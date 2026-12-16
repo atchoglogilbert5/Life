@@ -100,8 +100,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
-      Row(children:[Expanded(child:Text('Profile', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8))),
-        IconButton(tooltip:'Gmail settings',onPressed:()=>openTool(context,const Applications(settings:true)),icon:const Icon(Icons.settings_outlined))]),
+      Text('Profile',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8)),
       const SizedBox(height: 18),
       Container(padding:const EdgeInsets.all(18),decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(18)),
       child: Row(children:[SizedBox.square(dimension: 68, child: ClipOval(
@@ -115,6 +114,8 @@ class _ProfilePageState extends State<ProfilePage> {
         const SizedBox(height:6),const Text('Read only',style:TextStyle(color:muted,fontSize:13))])),
       ])),
       const SizedBox(height: 24),
+      const Applications(settings:true),
+      const SizedBox(height:24),
       const Text('PERSONAL DETAILS',style:TextStyle(fontSize:11,color:muted,letterSpacing:1.3,fontWeight:FontWeight.w600)),
       const SizedBox(height:12),
       Container(decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16)),child:Column(children:[

@@ -1,4 +1,5 @@
 import 'design.dart';
+import 'navigation.dart' show selection, Section;
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -300,7 +301,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
-          const Applications(preview:true),
+          Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
           if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records,store:ref.read(recordsStoreProvider)))
           else Center(child:Text(error??'Loading results…')),
           const SingleChildScrollView(child:AvailabilityPage()),

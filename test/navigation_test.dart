@@ -26,7 +26,7 @@ void main() {
     for (final label in ['Results','Availability','Work log']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Connect Gmail'), findsOneWidget);
+    expect(find.text('Open Profile'), findsOneWidget);
     expect(find.text('Paid hours'), findsNothing);
     for (final name in ['Results','Availability','Work log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
@@ -78,6 +78,8 @@ void main() {
         selected = section;
         expect(find.byKey(ValueKey(section)), findsOneWidget);
         if (section == Section.profile) {
+          expect(find.text('Gmail connections'), findsOneWidget);
+          expect(find.text('Continue with Google'), findsOneWidget);
           for (final label in ['Full name', 'Country', 'Age', 'Place of birth', 'Highest education']) {
             expect(find.text(label), findsOneWidget);
           }

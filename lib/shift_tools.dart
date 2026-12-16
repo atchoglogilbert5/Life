@@ -121,8 +121,9 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.preview=false});
-  final bool settings,preview;
+  const Applications({super.key,this.settings=false,this.onProfile});
+  final bool settings;
+  final VoidCallback? onProfile;
   @override
   State<Applications> createState() => _ApplicationsState();
 }
@@ -132,6 +133,7 @@ class _ApplicationsState extends State<Applications> {
   List accounts = [];
   bool busy = false;
   String? error;
+  String? verified;
   Timer? timer;
 
   @override
@@ -153,7 +155,7 @@ class _ApplicationsState extends State<Applications> {
 
   Future<void> run(String action,[Map<String,dynamic>? args]) async {
     if (busy || !mounted) return;
-    setState(() { busy=true; error=null; });
+    setState(() { busy=true; error=null; verified=null; });
     try {
       final data = await mail.invokeListMethod(action,args) ?? [];
       if (!mounted) return;
@@ -165,6 +167,9 @@ class _ApplicationsState extends State<Applications> {
               children: [Padding(padding: const EdgeInsets.all(16),child: SelectableText(m['body']))])])));
       } else {
         accounts=data;
+        if(action=='test' || action=='google' || action=='connect'){
+          verified='Inbox and sending access verified.';
+        }
       }
     } on PlatformException catch (e) {
       error=e.message;
@@ -185,6 +190,13 @@ class _ApplicationsState extends State<Applications> {
       content: SingleChildScrollView(child:Column(spacing:18,crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize: MainAxisSize.min,children: [
         if(!connect) Text('From $email'),
         if (connect) const Text('Use a 16-character app password from Google Account → Security → 2-Step Verification. Never enter your normal password.'),
+        if(connect) OutlinedButton(onPressed:() async {
+          try {
+            await mail.invokeMethod<void>('appPasswords');
+          } on PlatformException {
+            if(context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open myaccount.google.com/apppasswords')));
+          }
+        },child:const Text('Create Google app password')),
         for (final f in fields.entries) TextField(decoration: InputDecoration(labelText:f.value),
           obscureText: f.key=='password', autocorrect: false,enableSuggestions: false,
           maxLines: f.key=='body' ? 6 : 1,onChanged: (v) => values[f.key]=v),
@@ -208,11 +220,12 @@ class _ApplicationsState extends State<Applications> {
   Widget account(dynamic a) {
     final String email=a['email'];
     return Card(child: Column(children: [
-      if (widget.settings) ListTile(title: Text(email),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
+      if (widget.settings) ListTile(title: Text(email),subtitle:Text(a['oauth']==true?'Google OAuth':'Google app password'),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
       else SwitchListTile(title: Text(email),subtitle: Text(a['active'] ? 'Sending enabled' : 'Paused'),value:a['active'],
         onChanged: busy ? null : (v) => run('toggle',{'email':email,'active':v})),
       Wrap(children: [
         TextButton(onPressed: busy ? null : () => run('inbox',{'email':email}),child: const Text('Inbox')),
+        if(widget.settings) TextButton(onPressed:busy?null:()=>run('test',{'email':email}),child:const Text('Test connection')),
         if (!widget.settings) TextButton(onPressed: busy ? null : () => compose(email),child: const Text('New application')),
       ]),
       if (!widget.settings) for (final j in a['jobs'])
@@ -224,15 +237,12 @@ class _ApplicationsState extends State<Applications> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.preview) {
+    if (!widget.settings) {
       final jobs = accounts.expand((a) => a['jobs'] as List);
       final active = accounts.where((a) => a['active']==true).length;
       return ListView(padding:EdgeInsets.zero,children:[
         DashboardSection('Applications',
-          action: TextButton(onPressed: busy ? null : () async {
-            await openTool(context, const Applications(settings:true));
-            await run('list');
-          }, child: Text(accounts.isEmpty ? 'Connect Gmail' : 'Accounts')),
+          action: TextButton(onPressed:widget.onProfile, child:const Text('Open Profile')),
           child: Row(spacing:10,children:[
             Metric('Active', '$active/${accounts.length}'),
             Metric('Queued', jobs.where((j)=>j['status']=='Queued').length.toString()),
@@ -246,32 +256,30 @@ class _ApplicationsState extends State<Applications> {
             SizedBox(height:16),
             Text('No accounts connected',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
             SizedBox(height:8),
-            Text('Connect Gmail to send applications and track their status here.',textAlign:TextAlign.center,style:TextStyle(color:muted)),
+            Text('Connect Gmail in Profile to send applications and track their status here.',textAlign:TextAlign.center,style:TextStyle(color:muted)),
           ])),
         for(final a in accounts) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:account(a)),
       ]);
     }
-    return Scaffold(
-    appBar: AppBar(title: Text(widget.settings ? 'Gmail accounts' : 'Applications')),
-    body: ListView(padding: const EdgeInsets.all(16),children: [
-      if(widget.settings) const Caption('Google access'),
-      if(widget.settings) const SizedBox(height:10),
-      Text(widget.settings ? 'Choose a Google account to read mail and send applications. Gmail requires full mail access for IMAP and SMTP. Sending starts paused.'
-        : 'Enabled accounts send queued applications in the background. Pausing stops new sends and keeps inbox access. A message already sending may finish.'),
-      const SizedBox(height:16),
-      FilledButton(onPressed: busy ? null : () async {
-        if (widget.settings) {
-          await run('google');
-        } else {
-          await openTool(context,const Applications(settings:true));
-          await run('list');
-        }
-      },child: Text(widget.settings ? 'Continue with Google' : 'Manage Gmail accounts')),
-      if(widget.settings) TextButton(onPressed:busy?null:()=>compose(),child:const Text('Use an app password instead')),
-      if (busy) const LinearProgressIndicator(),
-      if (error!=null) Text(error!,style: TextStyle(color:Theme.of(context).colorScheme.error)),
-      for (final a in accounts) account(a),
-    ]));
+    return Container(
+      padding:const EdgeInsets.all(16),
+      decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16)),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Row(children:[
+          Icon(Icons.mail_outline,size:20), SizedBox(width:10),
+          Expanded(child:Text('Gmail connections',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
+        ]),
+        const SizedBox(height:8),
+        const Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start paused.',style:TextStyle(color:muted,fontSize:13,height:1.45)),
+        const SizedBox(height:12),
+        FilledButton(onPressed:busy?null:()=>run('google'),child:const Text('Continue with Google')),
+        TextButton(onPressed:busy?null:()=>compose(),child:const Text('Use a Google app password')),
+        if(busy) const LinearProgressIndicator(),
+        if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+        if(verified!=null) Text(verified!,style:const TextStyle(color:Color(0xff47cf89))),
+        for(final a in accounts) account(a),
+        const SizedBox(height:6),
+        const Text('Gmail requires full mail access for IMAP and SMTP. Testing checks both without sending a message.',style:TextStyle(color:muted,fontSize:12)),
+      ]));
   }
 }
-
