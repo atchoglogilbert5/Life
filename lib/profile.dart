@@ -61,7 +61,7 @@ class _ProfilePageState extends State<ProfilePage> {
               Expanded(child:Text(profile?[entry.value]?.toString()??'—',textAlign:TextAlign.end)),
             ])),
         ])),
-        if(profile==null) Padding(padding:EdgeInsets.only(top:12),child:Text('Profile data is unavailable. The account must have a provisioned, signed-in profile.',style:TextStyle(color:mutedColor(context)))),
+        if(profile==null) Padding(padding:const EdgeInsets.only(top:12),child:Text('Profile data is unavailable. The account must have a provisioned, signed-in profile.',style:TextStyle(color:mutedColor(context)))),
       ]),
     )));
   }
