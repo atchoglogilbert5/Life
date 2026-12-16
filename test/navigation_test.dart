@@ -146,7 +146,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.byTooltip('AG5: Error'),findsOneWidget);
-    expect(find.byTooltip('AG4: Sending'),findsOneWidget);
+    expect(find.byTooltip('AG4: Enabled · idle'),findsOneWidget);
     expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsNothing);
     await tester.ensureVisible(find.byTooltip('Schedule refresh error'));
     await tester.tap(find.byTooltip('Schedule refresh error'));
@@ -216,13 +216,13 @@ void main() {
     expect(find.text('AG4'), findsOneWidget);
     expect(find.text('AG5'), findsOneWidget);
     expect(find.text('Sent'), findsNothing);
-    expect(find.byTooltip('AG4: Sending'), findsOneWidget);
+    expect(find.byTooltip('AG4: Enabled · idle'), findsOneWidget);
     expect(find.byTooltip('AG5: Paused'), findsOneWidget);
     expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
-    await tester.tap(find.byTooltip('AG4: Sending'));
+    await tester.tap(find.byTooltip('AG4: Enabled · idle'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Details'));
+    await tester.tap(find.text('Details'));
     await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
@@ -236,44 +236,80 @@ void main() {
     expect(find.text('Work Log'), findsNothing);
   });
 
-  testWidgets('Home has Work and Accounting tabs with Work Log inside AR', (tester) async {
+  testWidgets('Accounting opens from header and subtabs show only selected content', (tester) async {
     tester.view.devicePixelRatio=1;
     tester.view.physicalSize=const Size(360,760);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    expect(find.text('Work'),findsOneWidget);
-    expect(find.text('Accounting'),findsOneWidget);
+    expect(find.text('Work'),findsNothing);
+    expect(find.text('Accounting'),findsNothing);
     expect(find.text('Schedule'),findsOneWidget);
-    expect(find.text('Work Log'),findsNothing);
-    expect(find.text('Accounts Receivable'),findsNothing);
-    expect(find.text('Overview'),findsNothing);
-    expect(find.byKey(const ValueKey('nav-money')),findsNothing);
-    await tester.tap(find.text('Accounting'));
+    expect(find.byKey(const ValueKey('nav-money')),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav-money')));
     await tester.pumpAndSettle();
+    expect(find.text('Accounting'),findsOneWidget);
     expect(find.text('Schedule'),findsNothing);
-    expect(find.text('Accounts Receivable'),findsOneWidget);
+    expect(find.text('Accounts Receivable'),findsNothing);
     expect(find.text('Work Log'),findsNWidgets(2));
-    expect(tester.getTopLeft(find.text('Work Log').last).dy,lessThan(tester.getTopLeft(find.text('Accounts Receivable')).dy));
-    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
-    expect(find.text('AR'),findsOneWidget);
-    expect(find.text('Bank'),findsOneWidget);
-    expect(find.text('AP'),findsOneWidget);
     await tester.ensureVisible(find.text('Add shift'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
     await tester.pumpAndSettle();
     expect(find.text('New shift'),findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('Bank Accounts'),findsOneWidget);
-    expect(find.text('Accounts Payable'),findsOneWidget);
-    expect(tester.getTopLeft(find.text('Bank Accounts')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
+    await tester.tap(find.text('AR'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accounts Receivable'),findsOneWidget);
     expect(find.byTooltip('Refresh AR'),findsOneWidget);
+    expect(find.text('Bank Accounts'),findsNothing);
+    await tester.tap(find.text('Bank'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bank Accounts'),findsOneWidget);
+    expect(find.text('Accounts Receivable'),findsNothing);
+    await tester.tap(find.text('AP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accounts Payable'),findsOneWidget);
     expect(find.byTooltip('Refresh AP'),findsOneWidget);
-    expect(find.byTooltip('Add record'),findsNothing);
+    expect(find.text('Bank Accounts'),findsNothing);
+    await tester.tap(find.byKey(const ValueKey('nav-shifts')));
+    await tester.pumpAndSettle();
+    expect(find.text('Schedule'),findsOneWidget);
   });
-  testWidgets('Settings is in Home header and returns to selected tab', (tester) async {
+  testWidgets('Real worker activity appears in clickable account status and popup', (tester) async {
+    const activity=MethodChannel('ops/activity');
+    var working=true;
+    messenger.setMockMethodCallHandler(activity,(call) async => {
+      'accounts':{'atchoglogilbert5@gmail.com':{'sending':working?'Sending to demo@example.org — Example application':'','checkingInbox':false,'queued':working?2:1,'sent':working?1:2,'active':true,'error':''}},
+      'crawler':{'configured':false,'running':false,'message':'Not configured. No jobs are being collected.'},
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(activity,null));
+    messenger.setMockMethodCallHandler(mail,(call) async => call.method=='diagnostics'?[]:[
+      {'email':'atchoglogilbert5@gmail.com','active':true,'oauth':true,'jobs':[]},
+    ]);
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pump(const Duration(milliseconds:500));
+    await tester.pump(const Duration(milliseconds:500));
+    final status=find.byKey(const ValueKey('summary-status-atchoglogilbert5@gmail.com'));
+    expect(find.descendant(of:status,matching:find.byType(CircularProgressIndicator)),findsOneWidget);
+    await tester.tap(status);
+    await tester.pump(const Duration(milliseconds:300));
+    await tester.pump(const Duration(milliseconds:300));
+    expect(find.text('Sending to demo@example.org — Example application'),findsOneWidget);
+    expect(find.text('Queued: 2'),findsOneWidget);
+    expect(find.text('Sent this session: 1'),findsOneWidget);
+    working=false;
+    await tester.pump(const Duration(seconds:2));
+    await tester.pumpAndSettle();
+    expect(find.text('Enabled — idle'),findsOneWidget);
+    expect(find.text('Queued: 1'),findsOneWidget);
+    expect(find.text('Sent this session: 2'),findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('AG5: Enabled · idle'),findsOneWidget);
+  });
+
+  testWidgets('Settings is in Home header and returns to Home', (tester) async {
     debugDefaultTargetPlatformOverride=TargetPlatform.android;
     addTearDown(()=>debugDefaultTargetPlatformOverride=null);
     tester.view.devicePixelRatio=1;
@@ -287,8 +323,6 @@ void main() {
       expect(settings,findsOneWidget);
       expect(tester.getCenter(settings).dx,greaterThan(width/2));
       expect(find.byKey(const ValueKey('nav-shifts')),findsNothing);
-      await tester.tap(find.text('Accounting'));
-      await tester.pumpAndSettle();
       await tester.tap(settings);
       await tester.pumpAndSettle();
       expect(find.text('Connected Gmail Accounts'),findsOneWidget);
@@ -303,7 +337,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav-shifts')));
       await tester.pumpAndSettle();
       expect(find.text('Home'),findsOneWidget);
-      expect(find.text('Accounts Receivable'),findsOneWidget);
+      expect(find.text('Schedule'),findsOneWidget);
       expect(find.byKey(const ValueKey('nav-shifts')),findsNothing);
     }
   });
