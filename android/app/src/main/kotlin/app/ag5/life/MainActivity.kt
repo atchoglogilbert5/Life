@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.accounts.Account
 import android.accounts.AccountManager
-import com.google.android.gms.auth.api.identity.Authorization
+import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Tasks
@@ -28,7 +28,7 @@ private fun requestFor(email: String) = AuthorizationRequest.builder()
     .build()
 
 private fun tokenFor(c: Context, email: String): String {
-    val result = Tasks.await(Authorization.getClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
+    val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
     return requireNotNull(result.accessToken) { "Reconnect Google to renew access." }
 }
 
@@ -61,7 +61,7 @@ class MainActivity : FlutterActivity() {
         if (requestCode !in 8101..8102 || pending == null) return
         if (resultCode != RESULT_OK || data == null) return failLogin("Google connection cancelled.")
         try {
-            val client = Authorization.getClient(this)
+            val client = Identity.getAuthorizationClient(this)
             if (requestCode == 8102) {
                 connected(client.getAuthorizationResultFromIntent(data).accessToken)
                 return

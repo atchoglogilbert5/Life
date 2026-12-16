@@ -17,6 +17,37 @@ class MemoryRecordsStore implements RecordsStore {
 }
 
 void main() {
+  testWidgets('Compact phone tabs and shift editor', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
+    await tester.pumpAndSettle();
+    for (final label in ['All','Applications','Results','Availability']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Availability'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add date range'), findsOneWidget);
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add shift'));
+    await tester.pumpAndSettle();
+    expect(find.text('New shift'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-ar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Outstanding'));
+    await tester.pumpAndSettle();
+    expect(find.text('Received'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav-ap')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Legal & Compliance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payments'), findsOneWidget);
+  });
   testWidgets('Android navigation keeps selection and four labeled symbols', (tester) async {
     final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -55,3 +86,4 @@ void main() {
     }
   });
 }
+
