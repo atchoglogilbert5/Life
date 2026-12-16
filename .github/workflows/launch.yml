@@ -1,5 +1,8 @@
 name: Android launch check
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/launch.yml']
   workflow_dispatch:
     inputs:
       run:
@@ -15,7 +18,7 @@ jobs:
   launch:
     strategy:
       matrix:
-        api: [35, 36]
+        api: [35]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,7 +34,7 @@ jobs:
           path: previous
       - uses: actions/download-artifact@v4
         with:
-          run-id: ${{ inputs.run }}
+          run-id: ${{ inputs.run || '49797727662' }}
           github-token: ${{ github.token }}
           name: Ops-apk
       - run: sudo chmod 666 /dev/kvm
@@ -39,6 +42,7 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
+          target: google_apis_playstore
           disable-animations: true
           script: |
             if [ -f previous/app-release.apk ]; then adb install previous/app-release.apk && adb shell am start -W -n app.ag5.life/.MainActivity && sleep 5; fi
@@ -55,30 +59,24 @@ jobs:
 
             if [ -f previous/app-release.apk ]; then python3 .github/upgrade.py verify; fi
             adb exec-out screencap -p > shifts.png
-            adb shell wm size 1080x2340
-            adb shell wm density 440
-            sleep 3
-            adb shell input tap 973 168
-            sleep 2
-            adb exec-out screencap -p > editor.png
-            adb shell input keyevent 4
-            sleep 2
-            adb shell am start -n app.ag5.life/.MainActivity
-            sleep 2
-            adb shell input swipe 920 960 150 960 300
-            sleep 2
-            adb exec-out screencap -p > results.png
-            adb shell input swipe 920 960 150 960 300
-            sleep 2
-            adb exec-out screencap -p > availability.png
-            adb shell input swipe 920 960 150 960 300
-            sleep 2
-            adb exec-out screencap -p > worklog.png
             python3 .github/upgrade.py profile
-            sleep 2
             adb exec-out screencap -p > profile.png
+            adb shell uiautomator dump /sdcard/ops.xml
+            python3 -c 'import re, subprocess, xml.etree.ElementTree as ET; root=ET.fromstring(subprocess.check_output(["adb","shell","cat","/sdcard/ops.xml"])); node=next(e for e in root.iter("node") if "Connect Gmail" in (e.get("text","")+" "+e.get("content-desc",""))); x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds",""))); subprocess.check_call(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)])'
+            sleep 8
+            adb exec-out screencap -p > google-connection.png
+            adb shell uiautomator dump /sdcard/ops.xml
+            adb shell cat /sdcard/ops.xml > google-connection.xml
+            adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+            adb logcat -d -b crash
+            adb shell input keyevent 4
+            sleep 3
+            adb shell pidof app.ag5.life
+            adb exec-out screencap -p > after-cancel.png
       - uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.api }}
-          path: '*.png'
+          path: |
+            *.png
+            google-connection.xml
 
