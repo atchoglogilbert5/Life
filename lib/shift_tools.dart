@@ -22,7 +22,7 @@ enum Outcome {
 Outcome automatic(String day, List<Map<String,String>> shifts) {
   var result = Outcome.empty;
   for (final shift in shifts.where((s) => s['date'] == day)) {
-    if (shift['status'] == 'Completed') return Outcome.sure;
+    if (shift['status'] == 'Completed' || shift['status'] == 'Confirmed') return Outcome.sure;
     if (shift['status'] == 'Planned') result = Outcome.possible;
   }
   return result;
