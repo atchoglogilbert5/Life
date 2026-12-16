@@ -276,8 +276,8 @@ private object Mail {
         val emails = transaction(c) { root -> root.keys().asSequence().filter { root.getJSONObject(it).optBoolean("oauth") }.toList() }
         val output = mutableListOf<Map<String,Any>>()
         for (email in emails) {
-            var error = ""
             val cacheKey = "calendar:$email"
+            var error = synchronized(lock) { prefs(c).getString("$cacheKey:error","").orEmpty() }
             if (sync) {
                 try {
                     val token = tokenFor(c,email)
@@ -304,11 +304,20 @@ private object Mail {
                         val root = JSONObject(prefs(c).getString("accounts","{}")!!)
                         if (root.optJSONObject(email)?.optBoolean("oauth") == true) {
                             check(prefs(c).edit().putString(cacheKey,rows.toString())
-                                .putLong("$cacheKey:at",System.currentTimeMillis()).commit())
+                                .putLong("$cacheKey:at",System.currentTimeMillis()).remove("$cacheKey:error").commit())
+                            error = ""
                         }
                     }
                 } catch (e: Exception) {
-                    error = if (e is AuthenticationFailedException) "Inbox authorization rejected; test connection in Profile." else googleFailure(e)
+                    error = when (e) {
+                        is AuthenticationFailedException -> "Inbox authorization rejected; test connection in Settings."
+                        is com.google.android.gms.common.api.ApiException -> googleFailure(e)
+                        else -> "Inbox sync failed (${e.javaClass.simpleName}). Check the network and retry."
+                    }
+                    synchronized(lock) {
+                        val root = JSONObject(prefs(c).getString("accounts","{}")!!)
+                        if (root.optJSONObject(email)?.optBoolean("oauth") == true) prefs(c).edit().putString("$cacheKey:error",error).commit()
+                    }
                 }
             }
             synchronized(lock) {
@@ -394,7 +403,7 @@ private object Mail {
                 "test" -> { account?.remove("lastError"); account?.remove("lastErrorAt") }
                 "remove" -> {
                     root.remove(email)
-                    prefs(c).edit().remove("calendar:$email").remove("calendar:$email:at").commit()
+                    prefs(c).edit().remove("calendar:$email").remove("calendar:$email:at").remove("calendar:$email:error").commit()
                 }
                 "toggle" -> {
                     val current = requireNotNull(account) { "Connect Gmail in Profile." }
