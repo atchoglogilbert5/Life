@@ -361,6 +361,7 @@ class _MoneyPageState extends State<MoneyPage> {
     child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
       RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
+      const Divider(indent:16,endIndent:16),
       DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           Expanded(child:Text('Account',style:TextStyle(color:mutedColor(context),fontSize:12))),
