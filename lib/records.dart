@@ -323,7 +323,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         } else {
           pager.animateToPage(index,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);
         }
-      }) else SectionTabs(
+      }) else if(!widget.embedded) SectionTabs(
         income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
         income ? tab : obligationFilter,(value)=>setState((){
           if(income){tab=value;}else{obligationFilter=value;}
