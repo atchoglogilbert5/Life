@@ -23,13 +23,22 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Applications','Results','Availability','Work log']) {
+    for (final label in ['Results','Availability','Work log']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('All'), findsNothing);
-    expect(find.text('Add date range'), findsOneWidget);
+    expect(find.text('Connect Gmail'), findsOneWidget);
+    expect(find.text('Paid hours'), findsNothing);
+    for (final name in ['Results','Availability','Work log']) {
+      await tester.fling(find.byType(PageView),const Offset(-290,0),900);
+      await tester.pumpAndSettle();
+      final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
+      expect(pager!.page,['Applications','Results','Availability','Work log'].indexOf(name).toDouble());
+    }
     expect(find.text('Paid hours'), findsOneWidget);
-    await tester.ensureVisible(find.text('Add shift'));
+    await tester.tap(find.text('Availability').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Add date range'), findsOneWidget);
+    await tester.tap(find.text('Work log').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
     await tester.pumpAndSettle();
@@ -86,4 +95,5 @@ void main() {
     }
   });
 }
+
 

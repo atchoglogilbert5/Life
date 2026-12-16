@@ -37,6 +37,16 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   String? error;
   String? filterDate;
   String tab = 'All';
+  static const pages = ['Applications','Results','Availability','Work log'];
+  final pager = PageController(keepPage:false);
+  int page = 0;
+
+  @override
+  void dispose() {
+    pager.dispose();
+    super.dispose();
+  }
+
   String obligationFilter = 'All';
   bool saving = false;
   bool loadFailed = false;
@@ -236,28 +246,14 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
     final gross = completed.fold<double>(0, (n, r) => n + (earnings(r) ?? 0));
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.all(16), child: Row(children: [
-        Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
-        
-        IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
-      ])),
-      if (!shift) SectionTabs(
-        income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
-        income ? tab : obligationFilter,(value)=>setState((){
-          if(income){tab=value;}else{obligationFilter=value;}
-        })),
-      Expanded(child: CustomScrollView(slivers:[
-        if(shift) SliverToBoxAdapter(child:Column(children:[
-          const Applications(preview:true),
-          if(loaded && !loadFailed) Results(shifts:records),
-          const AvailabilityPage(),
+    final log = CustomScrollView(slivers:[
+        if(shift) SliverToBoxAdapter(child:
           DashboardSection('Work log',
             action:Row(mainAxisSize:MainAxisSize.min,children:[
               TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
               if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
             child:Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')])),
-        ])),
+        ),
       if (error != null) SliverToBoxAdapter(child:Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
       if (loadFailed) SliverToBoxAdapter(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
@@ -281,10 +277,36 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         ));
       }),
       const SliverToBoxAdapter(child:SizedBox(height:20)),
+    ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+        Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
+        
+        IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
+      if (shift) SectionTabs(pages,pages[page],(name){
+        final index = pages.indexOf(name);
+        if ((page-index).abs()>1) {
+          pager.jumpToPage(index);
+        } else {
+          pager.animateToPage(index,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);
+        }
+      }) else SectionTabs(
+        income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
+        income ? tab : obligationFilter,(value)=>setState((){
+          if(income){tab=value;}else{obligationFilter=value;}
+        })),
+      Expanded(child:shift ? PageView(
+        controller:pager,
+        onPageChanged:(index)=>setState(()=>page=index),
+        children:[
+          const Applications(preview:true),
+          if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records))
+          else Center(child:Text(error??'Loading results…')),
+          const SingleChildScrollView(child:AvailabilityPage()),
+          log,
+        ],
+      ) : log),
     ]);
   }
 }
-
-
-

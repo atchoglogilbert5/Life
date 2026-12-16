@@ -74,7 +74,7 @@ class DashboardSection extends StatelessWidget {
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(height: 48, child: Row(children: [
         Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
-        if (action != null) action!,
+        ?action,
       ])),
       child,
     ]),

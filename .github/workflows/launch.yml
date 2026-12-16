@@ -60,7 +60,13 @@ jobs:
             sleep 2
             adb shell am start -n app.ag5.life/.MainActivity
             sleep 2
-            adb shell input swipe 500 1740 500 400 450
+            adb shell input swipe 920 960 150 960 300
+            sleep 2
+            adb exec-out screencap -p > results.png
+            adb shell input swipe 920 960 150 960 300
+            sleep 2
+            adb exec-out screencap -p > availability.png
+            adb shell input swipe 920 960 150 960 300
             sleep 2
             adb exec-out screencap -p > worklog.png
       - uses: actions/upload-artifact@v4

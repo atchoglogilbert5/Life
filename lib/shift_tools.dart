@@ -226,26 +226,29 @@ class _ApplicationsState extends State<Applications> {
     if (widget.preview) {
       final jobs = accounts.expand((a) => a['jobs'] as List);
       final active = accounts.where((a) => a['active']==true).length;
-      return DashboardSection('Applications',
-        action: TextButton(onPressed: busy ? null : () async {
-          await openTool(context, Applications(settings: accounts.isEmpty));
-          await run('list');
-        }, child: Text(accounts.isEmpty ? 'Connect Gmail' : 'Manage')),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,children:[
-          Row(spacing:10,children:[
+      return ListView(padding:EdgeInsets.zero,children:[
+        DashboardSection('Applications',
+          action: TextButton(onPressed: busy ? null : () async {
+            await openTool(context, const Applications(settings:true));
+            await run('list');
+          }, child: Text(accounts.isEmpty ? 'Connect Gmail' : 'Accounts')),
+          child: Row(spacing:10,children:[
             Metric('Active', '$active/${accounts.length}'),
             Metric('Queued', jobs.where((j)=>j['status']=='Queued').length.toString()),
             Metric('Sent', jobs.where((j)=>j['status']=='Sent').length.toString()),
-          ]),
-          if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-          for(final a in accounts) SwitchListTile(
-            contentPadding:EdgeInsets.zero,
-            title:Text(a['email'],overflow:TextOverflow.ellipsis),
-            subtitle:Text(a['active'] ? 'Sending enabled' : 'Paused'),
-            value:a['active'],onChanged:busy ? null : (v)=>run('toggle',{'email':a['email'],'active':v})),
-          for(final j in jobs.where((j)=>j['status']!='Sent').take(3))
-            ListTile(contentPadding:EdgeInsets.zero,title:Text(j['subject']),subtitle:Text(j['status'])),
-        ]));
+          ])),
+        if(error!=null) Padding(padding:const EdgeInsets.all(16),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
+        if(accounts.isEmpty && !busy && error==null) const Padding(
+          padding:EdgeInsets.symmetric(horizontal:32,vertical:48),
+          child:Column(children:[
+            Icon(Icons.outgoing_mail,size:38,color:muted),
+            SizedBox(height:16),
+            Text('No accounts connected',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
+            SizedBox(height:8),
+            Text('Connect Gmail to send applications and track their status here.',textAlign:TextAlign.center,style:TextStyle(color:muted)),
+          ])),
+        for(final a in accounts) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:account(a)),
+      ]);
     }
     return Scaffold(
     appBar: AppBar(title: Text(widget.settings ? 'Gmail accounts' : 'Applications')),
