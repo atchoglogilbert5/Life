@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'availability.dart';
 import 'shift_tools.dart';
 
 enum RecordKind { shift, income, obligation }
@@ -66,7 +65,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   String? error;
   String? filterDate;
   String tab = 'All';
-  static const pages = ['Applications','Results','Availability','Work log'];
+  static const pages = ['Applications','Results','Work log'];
   final pager = PageController(keepPage:false);
   int page = 0;
 
@@ -332,7 +331,6 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
           Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
           if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records,store:ref.read(recordsStoreProvider)))
           else Center(child:Text(error??'Loading results…')),
-          const SingleChildScrollView(child:AvailabilityPage()),
           log,
         ],
       ) : log),
