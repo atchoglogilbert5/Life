@@ -55,6 +55,7 @@ elif sys.argv[1]=='verify':
     result_page()
     target(Path('sample.txt').read_text()+'.*Sure')
     target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
+    target(r'\d{4}-\d\d-\d\d.*Uni',True)
     target('^Possible$',True)
     start()
     result_page()

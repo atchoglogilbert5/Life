@@ -1,9 +1,8 @@
-import 'package:flutter/services.dart';
+import 'online.dart';
 import 'design.dart';
 import 'navigation.dart' show selection, Section;
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'availability.dart';
 import 'shift_tools.dart';
@@ -15,43 +14,14 @@ abstract interface class RecordsStore {
   Future<void> write(String key, String value);
 }
 
-class DeviceRecordsStore implements RecordsStore {
-  static const channel = MethodChannel('ops/progress');
-  static const keys = ['ops_records_v1_shift','ops_records_v1_income','ops_records_v1_obligation','ops_availability_v1','ops.results.v1'];
-  Future<void>? opening;
-
-  Future<void> initialize() => opening ??= migrate();
-
-  Future<void> migrate() async {
-    try {
-      final status=await channel.invokeMapMethod<String,dynamic>('status');
-      if(status?['initialized']==true) return;
-      final old = SharedPreferencesAsync();
-      final values = <String,String?>{};
-      for(final key in keys) {
-        values[key]=await old.getString(key);
-      }
-      await channel.invokeMethod<void>('init',values);
-    } catch (_) {
-      opening=null;
-      rethrow;
-    }
-  }
-
+class OnlineRecordsStore implements RecordsStore {
   @override
-  Future<String?> read(String key) async {
-    await initialize();
-    return channel.invokeMethod<String>('read',{'key':key});
-  }
-
+  Future<String?> read(String key) async => online.values[key];
   @override
-  Future<void> write(String key,String value) async {
-    await initialize();
-    await channel.invokeMethod<void>('write',{'key':key,'value':value});
-  }
+  Future<void> write(String key,String value) => online.write(key,value);
 }
 
-final recordsStoreProvider = Provider<RecordsStore>((ref) => DeviceRecordsStore());
+final recordsStoreProvider = Provider<RecordsStore>((ref) => OnlineRecordsStore());
 
 class RecordsPage extends ConsumerStatefulWidget {
   const RecordsPage({super.key, required this.kind});
@@ -65,8 +35,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   bool loaded = false;
   String? error;
   String? filterDate;
-  String tab = 'All';
-  static const pages = ['Applications','Results','Availability','Work log'];
+  String tab = 'Stats';
+  static const pages = ['Applications','Results','Stats'];
   final pager = PageController(keepPage:false);
   int page = 0;
 
@@ -76,7 +46,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     super.dispose();
   }
 
-  String obligationFilter = 'All';
+  String obligationFilter = 'Stats';
   bool saving = false;
   bool loadFailed = false;
   String get key => 'ops_records_v1_${widget.kind.name}';
@@ -269,7 +239,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   @override
   Widget build(BuildContext context) {
     const legalTypes = ['Legal', 'Compliance', 'Tax', 'Insurance', 'Contract', 'Dispute', 'Claim', 'Correspondence', 'Registration'];
-    final visible = records.asMap().entries.where((e) => (!income || tab=='All' || (tab=='Received' ? e.value['status']=='Done' : e.value['status']!='Done')) && (!shift || filterDate == null || e.value['date'] == filterDate) && (shift || income || obligationFilter == 'All' || (obligationFilter == 'Legal & Compliance' ? legalTypes.contains(e.value['type']) : !legalTypes.contains(e.value['type'])))).toList()
+    final visible = records.asMap().entries.where((e) => (!income || tab=='Stats' || (tab=='Received' ? e.value['status']=='Done' : e.value['status']!='Done')) && (!shift || filterDate == null || e.value['date'] == filterDate) && (shift || income || obligationFilter == 'Stats' || (obligationFilter == 'Legal & Compliance' ? legalTypes.contains(e.value['type']) : !legalTypes.contains(e.value['type'])))).toList()
       ..sort((a, b) => (b.value['date'] ?? '').compareTo(a.value['date'] ?? ''));
     final completed = visible.map((e) => e.value).where((r) => r['status'] == 'Completed');
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
@@ -277,7 +247,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
     final log = CustomScrollView(slivers:[
         if(shift) SliverToBoxAdapter(child:
-          DashboardSection('Work log',
+          DashboardSection('Statistics',
             action:Row(mainAxisSize:MainAxisSize.min,children:[
               TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
               if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
@@ -321,7 +291,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
           pager.animateToPage(index,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);
         }
       }) else SectionTabs(
-        income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
+        income ? const ['Outstanding','Received','Stats'] : const ['Payments','Legal & Compliance','Stats'],
         income ? tab : obligationFilter,(value)=>setState((){
           if(income){tab=value;}else{obligationFilter=value;}
         })),
@@ -330,9 +300,11 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
           Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
-          if(loaded && !loadFailed) SingleChildScrollView(child:Results(shifts:records,store:ref.read(recordsStoreProvider)))
+          if(loaded && !loadFailed) SingleChildScrollView(child:Column(children:[
+            Results(shifts:records,store:ref.read(recordsStoreProvider)),
+            const AvailabilityPage(),
+          ]))
           else Center(child:Text(error??'Loading results…')),
-          const SingleChildScrollView(child:AvailabilityPage()),
           log,
         ],
       ) : log),

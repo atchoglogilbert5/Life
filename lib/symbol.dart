@@ -43,12 +43,21 @@ class LifeSymbol extends CustomPainter {
           ..cubicTo(14.6, 14.5, 14.6, 17, 12.6, 17)
           ..lineTo(10, 17);
       case 2:
+        canvas.drawCircle(const Offset(9, 6), 2.7, ink);
+        canvas.drawCircle(const Offset(17, 4), 2.5, ink);
         path
-          ..moveTo(4, 20)
-          ..lineTo(20, 4)
-          ..moveTo(6, 4)
-          ..lineTo(20, 4)
-          ..lineTo(20, 18);
+          ..addRRect(RRect.fromLTRBR(2, 12, 5, 21, const Radius.circular(0.8)))
+          ..moveTo(5, 13)
+          ..lineTo(8, 11)
+          ..lineTo(13, 11)
+          ..cubicTo(16, 11, 16, 15, 13, 15)
+          ..lineTo(10, 15)
+          ..moveTo(13, 15)
+          ..lineTo(19, 12)
+          ..cubicTo(21.5, 10.8, 23, 14, 21, 15.5)
+          ..lineTo(14, 20.5)
+          ..quadraticBezierTo(12, 22, 10, 21)
+          ..lineTo(5, 19);
       case 3:
         canvas.drawCircle(const Offset(12, 7), 4.6, Paint()..color = color);
         path

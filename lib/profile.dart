@@ -1,12 +1,7 @@
-import 'backup.dart';
+import 'online.dart';
 import 'package:material_ui/material_ui.dart';
 import 'design.dart';
 import 'shift_tools.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-
-const _url = String.fromEnvironment('SUPABASE_URL');
-const _anonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
   @override
@@ -14,32 +9,20 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  static Future<Supabase>? _initialization;
   Map<String, dynamic>? profile;
   String? photoUrl;
   String? message;
   bool loading = false;
-  bool signedIn = false;
-  bool get configured => _url.startsWith('https://') && _anonKey.isNotEmpty;
-
   @override
   void initState() {
     super.initState();
-    if (configured) {
-      load();
-    }
-  }
-
-  Future<SupabaseClient> client() async {
-    _initialization ??= Supabase.initialize(url: _url, publishableKey: _anonKey);
-    await _initialization;
-    return Supabase.instance.client;
+    load();
   }
 
   Future<void> load() async {
     setState(() { loading = true; message = null; });
     try {
-      final db = await client();
+      final db = online.client;
       final user = db.auth.currentUser;
       final data = user == null ? null : await db.from('profiles')
           .select('full_name,country,age,place_of_birth,highest_education,photo_path')
@@ -55,7 +38,7 @@ class _ProfilePageState extends State<ProfilePage> {
       }
       if (!mounted) return;
       setState(() {
-        signedIn = user != null;
+
         profile = data;
         photoUrl = url;
         message = user == null ? 'Sign in to view your externally managed profile.' :
@@ -63,35 +46,6 @@ class _ProfilePageState extends State<ProfilePage> {
       });
     } catch (_) {
       if (mounted) setState(() => message = 'Could not load the profile. Check your connection and try again.');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> signIn() async {
-    final email = TextEditingController();
-    final password = TextEditingController();
-    final credentials = await showDialog<List<String>>(context: context, builder: (context) => AlertDialog(
-      title: const Text('Sign in'),
-      scrollable:true,content: Column(spacing:16,mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
-        TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(context, [email.text.trim(), password.text]), child: const Text('Sign in')),
-      ],
-    ));
-    email.dispose();
-    password.dispose();
-    if (!mounted || credentials == null) return;
-    setState(() => loading = true);
-    try {
-      final db = await client();
-      await db.auth.signInWithPassword(email: credentials[0], password: credentials[1]);
-      if (mounted) await load();
-    } catch (_) {
-      if (mounted) setState(() => message = 'Sign-in failed. Check your credentials.');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -130,10 +84,10 @@ class _ProfilePageState extends State<ProfilePage> {
         Padding(padding:const EdgeInsets.all(16),child:Row(children:[Expanded(child:Text(entry.key,style:const TextStyle(color:muted))),Expanded(child:Text(profile?[entry.value]?.toString() ?? '—',textAlign:TextAlign.end))])),
       ])),
       const SizedBox(height:16),
-      const BackupPanel(),
+      const Text('Online database · Supabase'),
       if (message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(message!)),
       if (loading) const Center(child: CircularProgressIndicator())
-      else if (configured) TextButton(onPressed: signedIn ? load : signIn, child: Text(signedIn ? 'Refresh profile' : 'Sign in')),
+      else TextButton(onPressed:load,child:const Text('Refresh profile')),
     ],
   );
 }

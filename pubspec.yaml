@@ -1,7 +1,7 @@
 name: life
 description: Ops personal operations
 publish_to: none
-version: 0.1.10+13
+version: 0.1.11+14
 environment:
   sdk: ^3.14.3
 dependencies:
@@ -10,7 +10,7 @@ dependencies:
   flutter_riverpod: ^3.0.0
   material_ui: ^1.1.0
   shared_preferences: ^2.5.3
-  supabase_flutter: ^2.9.0
+  supabase: ^2.16.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

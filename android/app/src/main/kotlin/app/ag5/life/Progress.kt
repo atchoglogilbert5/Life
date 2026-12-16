@@ -2,16 +2,13 @@ package app.ag5.life
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
-import androidx.work.*
+import androidx.work.WorkManager
 import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URL
-import java.security.SecureRandom
-import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -19,94 +16,21 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.HttpsURLConnection
 
-private class ProgressDatabase(context: Context) : SQLiteOpenHelper(context,"ops.db",null,1) {
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE collections (name TEXT PRIMARY KEY, payload TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion:Int, newVersion:Int) {
-        error("Unsupported schema update from $oldVersion to $newVersion")
-    }
-}
-
+/** GitHub is authoritative. The only persisted login is an explicitly remembered token. */
 internal object Progress {
     private val keys = setOf("ops_records_v1_shift","ops_records_v1_income","ops_records_v1_obligation",
         "ops_availability_v1","ops.results.v1")
     private const val endpoint = "https://api.github.com/repos/atchoglogilbert5/Ops-Data"
-    private const val file = "/contents/progress.v1"
-    private var helper: ProgressDatabase? = null
-    private var vault: android.content.SharedPreferences? = null
-    private fun database(c: Context) = (helper ?: ProgressDatabase(c).also { helper=it }).writableDatabase
-    private fun credentials(c: Context) = vault ?: EncryptedSharedPreferences.create(
-        c,"ops_backup",MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+    private const val file = "/contents/ops.json"
+    private var session:String?=null
+    private var saved:android.content.SharedPreferences?=null
+    private fun encrypted(c:Context,name:String)=EncryptedSharedPreferences.create(
+        c,name,MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM).also { vault=it }
-
-    private fun SQLiteDatabase.meta(name:String):String = rawQuery("SELECT value FROM metadata WHERE name=?",arrayOf(name))
-        .use { if(it.moveToFirst()) it.getString(0) else "" }
-    private fun SQLiteDatabase.mark(name:String,value:String) =
-        execSQL("INSERT OR REPLACE INTO metadata VALUES(?,?)",arrayOf(name,value))
-
-    private fun SQLiteDatabase.atomic(block:()->Unit) {
-        beginTransaction()
-        try { block(); setTransactionSuccessful() } finally { endTransaction() }
-    }
-
-    private fun SQLiteDatabase.store(name:String,value:String) {
-        require(name in keys)
-        if(name=="ops.results.v1") JSONObject(value) else JSONArray(value)
-        execSQL("INSERT OR REPLACE INTO collections VALUES(?,?)",arrayOf(name,value))
-    }
-
-    private fun SQLiteDatabase.snapshot():JSONObject {
-        val records=JSONObject()
-        rawQuery("SELECT name,payload FROM collections",null).use {
-            while(it.moveToNext()) records.put(it.getString(0),it.getString(1))
-        }
-        return records
-    }
-
-    private fun schedule(c:Context) {
-        val request=OneTimeWorkRequest.Builder(BackupWorker::class.java)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(10,TimeUnit.SECONDS).build()
-        WorkManager.getInstance(c).enqueueUniqueWork("ops-progress",ExistingWorkPolicy.REPLACE,request)
-    }
-
-    @Synchronized fun local(c:Context,method:String,args:Map<*,*>):Any? {
-        val db=database(c)
-        val name=args["key"] as? String ?: ""
-        when(method) {
-            "init" -> {
-                if(db.meta("schema").isEmpty()) db.atomic {
-                    for(key in keys) (args[key] as? String)?.let { db.store(key,it) }
-                    db.mark("schema","1")
-                }
-                if(db.meta("dirty")=="1") schedule(c)
-            }
-            "read" -> return db.rawQuery("SELECT payload FROM collections WHERE name=?",arrayOf(name))
-                .use { if(it.moveToFirst()) it.getString(0) else null }
-            "write" -> {
-                db.atomic {
-                    db.store(name,args["value"] as String)
-                    db.mark("revision",java.util.UUID.randomUUID().toString())
-                    if(db.meta("enabled")=="1") db.mark("dirty","1")
-                }
-                if(db.meta("dirty")=="1") schedule(c)
-            }
-            "status" -> return mapOf("initialized" to (db.meta("schema")=="1"),"enabled" to (db.meta("enabled")=="1"),
-                "pending" to (db.meta("dirty")=="1"),"time" to db.meta("time"),"error" to db.meta("error"))
-            "disconnect" -> {
-                db.mark("enabled","0")
-                db.mark("dirty","0")
-                db.mark("error","")
-                credentials(c).edit().clear().commit()
-                WorkManager.getInstance(c).cancelUniqueWork("ops-progress")
-            }
-        }
-        return null
-    }
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+    private fun login(c:Context)=saved ?: encrypted(c,"ops_backup").also { saved=it }
+    private fun access(c:Context)=session ?: login(c).getString("github",null)
+    private fun token(c:Context)=requireNotNull(access(c)) { "Connect GitHub in Profile to access Ops-Data." }
 
     private fun request(token:String,path:String,body:JSONObject?=null):JSONObject? {
         val conn=URL(endpoint+path).openConnection() as HttpsURLConnection
@@ -125,103 +49,161 @@ internal object Progress {
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val status=conn.responseCode
-            if(status==404 && path==file && body==null) return null
+            if(status==404 && path.startsWith("/contents/") && body==null) return null
             require(status in 200..299) {
-                if(status==409 || status==422) "GitHub has a newer backup. Review it before restoring."
+                if(status==409 || status==422) "GitHub changed. Reopen this page before saving."
                 else "GitHub error $status. Check access to Ops-Data and Contents permissions."
             }
             return JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
         } finally { conn.disconnect() }
     }
 
-    private fun encode(data:ByteArray)=Base64.encodeToString(data,Base64.NO_WRAP)
-    private fun decode(text:String)=Base64.decode(text,Base64.DEFAULT)
-
-    private fun crypt(password:String,bytes:ByteArray,encrypt:Boolean):ByteArray {
-        val salt=if(encrypt) ByteArray(16).also { SecureRandom().nextBytes(it) } else bytes.copyOfRange(0,16)
-        val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
-        val raw=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        spec.clearPassword()
-        val aes=Cipher.getInstance("AES/GCM/NoPadding")
-        val key=SecretKeySpec(raw,"AES")
-        if(encrypt) {
-            aes.init(Cipher.ENCRYPT_MODE,key)
-            return salt+aes.iv+aes.doFinal(bytes)
+    private fun checkRepo(t:String) {
+        val repo=request(t,"")!!
+        require(repo.getBoolean("private") && repo.getLong("id")==1499157715L) {
+            "Ops-Data must be the original private repository."
         }
-        aes.init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,bytes,16,12))
-        return aes.doFinal(bytes,28,bytes.size-28)
     }
 
-    private val networkLock=Any()
-    fun sync(c:Context,args:Map<*,*>,restore:Boolean,automatic:Boolean=false) = synchronized(networkLock) outer@ {
-        val db:SQLiteDatabase
-        val secrets:android.content.SharedPreferences
-        val revision:String
-        val previous:String
-        val data:JSONObject
-        synchronized(this) {
-            db=database(c)
-            if(automatic && (db.meta("enabled")!="1" || db.meta("dirty")!="1")) return@outer
-            secrets=credentials(c)
-            revision=db.meta("revision")
-            previous=db.meta("sha")
-            data=db.snapshot()
-        }
-        val token=(args["token"] as? String)?.trim()?.ifBlank { null } ?: secrets.getString("token","").orEmpty()
-        val pass=(args["pass"] as? String)?.ifBlank { null } ?: secrets.getString("pass","").orEmpty()
-        require(token.isNotBlank() && pass.length>=12) { "Enter a GitHub token and a recovery phrase of at least 12 characters." }
-        val repo=request(token,"")!!
-        require(repo.getBoolean("private") && repo.getLong("id")==1499157715L) { "Ops-Data must be private." }
-        val remote=request(token,file)
-        val sha=remote?.getString("sha") ?: ""
-        var newSha=sha
-        var restored:JSONObject?=null
-        if(restore) {
-            require(remote!=null) { "No GitHub backup exists yet." }
-            restored=try {
-                val json=JSONObject(String(crypt(pass,decode(remote.getString("content")),false),Charsets.UTF_8))
-                require(json.getInt("version")==1)
-                json.getJSONObject("records")
-            } catch (_:Exception) { throw IllegalArgumentException("Wrong recovery phrase or damaged backup. Local records are unchanged.") }
-        } else {
-            require(sha==previous) { "The remote backup differs. Restore it first to avoid overwriting data." }
-            val bytes=JSONObject().put("version",1).put("records",data).toString().toByteArray()
-            require(bytes.size<990000) { "Backup exceeds the supported size. Your data is still on this device." }
-            val body=JSONObject().put("message","Update encrypted Ops records").put("content",encode(crypt(pass,bytes,true)))
-            if(sha.isNotEmpty()) body.put("sha",sha)
-            newSha=request(token,file,body)!!.getJSONObject("content").getString("sha")
-        }
-        synchronized(this) {
-            if(automatic && db.meta("enabled")!="1") return@outer
-            val changed=revision!=db.meta("revision")
-            require(!restore || !changed) { "Records changed during restore. Try again." }
-            check(secrets.edit().putString("token",token).putString("pass",pass).commit())
-            db.atomic {
-                restored?.let { values ->
-                    require(values.keys().asSequence().all { it in keys })
-                    for(key in keys) db.store(key,values.optString(key,if(key=="ops.results.v1") "{}" else "[]"))
-                    db.mark("revision",java.util.UUID.randomUUID().toString())
+    private fun parse(key:String,raw:String):Any {
+        require(key in keys)
+        return if(key=="ops.results.v1") JSONObject(raw) else JSONArray(raw)
+    }
+
+    private data class Remote(val sha:String,val data:JSONObject)
+    private fun fetch(t:String):Remote? {
+        checkRepo(t)
+        val obj=request(t,file) ?: return null
+        val data=JSONObject(String(Base64.decode(obj.getString("content"),Base64.DEFAULT),Charsets.UTF_8))
+        require(data.getInt("version")==2) { "Update Ops to read this data version." }
+        data.getJSONObject("records")
+        data.getJSONObject("accounts")
+        return Remote(obj.getString("sha"),data)
+    }
+
+    private fun push(t:String,data:JSONObject,sha:String?):String {
+        val bytes=data.toString(2).toByteArray()
+        require(bytes.size<990000) { "Ops-Data exceeds the current file limit. No changes were saved." }
+        val body=JSONObject().put("message","Update Ops progress")
+            .put("content",Base64.encodeToString(bytes,Base64.NO_WRAP))
+        if(sha!=null) body.put("sha",sha)
+        return request(t,file,body)!!.getJSONObject("content").getString("sha")
+    }
+
+    private fun current(t:String)=requireNotNull(fetch(t)) { "Missing ops.json. Reconnect in Profile." }
+
+    // One-time migration only. No new local records are written.
+    private fun legacy(c:Context, args:Map<*,*>):JSONObject {
+        val records=JSONObject()
+        for(key in keys) (args[key] as? String)?.let { records.put(key,parse(key,it)) }
+        val path=c.getDatabasePath("ops.db")
+        if(path.exists()) {
+            SQLiteDatabase.openDatabase(path.path,null,SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT name,payload FROM collections",null).use {
+                    while(it.moveToNext()) records.put(it.getString(0),parse(it.getString(0),it.getString(1)))
                 }
-                db.mark("sha",newSha)
-                db.mark("enabled","1")
-                db.mark("time",System.currentTimeMillis().toString())
-                db.mark("dirty",if(changed) "1" else "0")
-                db.mark("error","")
             }
-            if(changed) schedule(c)
         }
+        val accounts=JSONObject(encrypted(c,"ops_mail").getString("accounts","{}")!!)
+        for(email in accounts.keys()) {
+            val a=accounts.getJSONObject(email)
+            a.remove("secret")
+            a.put("active",false)
+        }
+        return JSONObject().put("records",records).put("accounts",accounts)
     }
 
-    @Synchronized fun failure(c: Context,reason:String) { database(c).mark("error",reason) }
-}
+    private fun oldBackup(c:Context,t:String,args:Map<*,*>):JSONObject? {
+        val old=request(t,"/contents/progress.v1") ?: return null
+        val pass=(args["legacy"] as? String)?.ifBlank { null } ?: login(c).getString("pass",null)
+        require(!pass.isNullOrEmpty()) { "An older encrypted backup exists. Enter its recovery phrase once." }
+        return try {
+            val bytes=Base64.decode(old.getString("content"),Base64.DEFAULT)
+            val spec=PBEKeySpec(pass.toCharArray(),bytes.copyOfRange(0,16),600000,256)
+            val raw=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            val aes=Cipher.getInstance("AES/GCM/NoPadding")
+            aes.init(Cipher.DECRYPT_MODE,SecretKeySpec(raw,"AES"),GCMParameterSpec(128,bytes,16,12))
+            val oldRecords=JSONObject(String(aes.doFinal(bytes,28,bytes.size-28),Charsets.UTF_8)).getJSONObject("records")
+            val result=JSONObject()
+            for(key in keys) if(oldRecords.has(key)) result.put(key,parse(key,oldRecords.getString(key)))
+            result
+        } catch (_:Exception) { throw IllegalArgumentException("Could not read the previous backup. Check its recovery phrase.") }
+    }
 
-class BackupWorker(context:Context,params:WorkerParameters):Worker(context,params) {
-    override fun doWork():Result = try {
-        Progress.sync(applicationContext,emptyMap<String,String>(),false,true)
-        Result.success()
-    } catch (e:Exception) {
-        Progress.failure(applicationContext,if(e is IllegalArgumentException) e.message.orEmpty() else "Backup pending. Check network access.")
-        if(e is java.io.IOException) Result.retry() else Result.failure()
+    private fun connect(c:Context,args:Map<*,*>) {
+        val t=(args["token"] as? String).orEmpty().trim()
+        require(t.isNotEmpty()) { "Enter a GitHub token." }
+        val remote=fetch(t)
+        val data=remote?.data ?: JSONObject().put("version",2).put("records",oldBackup(c,t,args) ?: JSONObject()).put("accounts",JSONObject())
+        val initial=data.toString()
+        val local=legacy(c,args)
+        val source=local.getJSONObject("records")
+        val records=data.getJSONObject("records")
+        val accounts=data.getJSONObject("accounts")
+        val oldAccounts=local.getJSONObject("accounts")
+        var conflict=false
+        for(key in source.keys()) {
+            if(!records.has(key)) records.put(key,source.get(key))
+            else if(records.get(key).toString()!=source.get(key).toString()) conflict=true
+        }
+        for(email in oldAccounts.keys()) {
+            if(!accounts.has(email)) accounts.put(email,oldAccounts.get(email))
+            else if(accounts.get(email).toString()!=oldAccounts.get(email).toString()) conflict=true
+        }
+        if(conflict) {
+            // Keep the entire prior device snapshot in GitHub without overwriting newer edits.
+            val imports=data.optJSONObject("previousDevices") ?: JSONObject()
+            val id=java.util.UUID.nameUUIDFromBytes(local.toString().toByteArray()).toString()
+            imports.put(id,local)
+            data.put("previousDevices",imports)
+        }
+        if(remote==null || data.toString()!=initial) {
+            val expected=push(t,data,remote?.sha)
+            require(current(t).sha==expected) { "Could not confirm upload. Existing data was retained." }
+        }
+        val prefs=login(c).edit().clear()
+        if(args["remember"]==true) prefs.putString("github",t)
+        check(prefs.commit())
+        session=t
+        WorkManager.getInstance(c).cancelUniqueWork("ops-progress")
+        encrypted(c,"ops_mail").edit().remove("accounts").commit()
+        if(c.getDatabasePath("ops.db").exists()) c.deleteDatabase("ops.db")
+    }
+
+    @Synchronized fun command(c:Context,method:String,args:Map<*,*>):Any? {
+        val key=args["key"] as? String ?: ""
+        when(method) {
+            "status" -> return mapOf("enabled" to (access(c)!=null),"remember" to login(c).contains("github"))
+            "connect" -> connect(c,args)
+            "disconnect" -> {
+                session=null
+                check(login(c).edit().remove("github").commit())
+                WorkManager.getInstance(c).cancelUniqueWork("applications")
+            }
+            "read","write" -> {
+                val t=token(c)
+                val remote=current(t)
+                val records=remote.data.getJSONObject("records")
+                require(key in keys)
+                val old=records.opt(key)?.toString()
+                if(method=="read") return old
+                require(old==args["expected"]) { "This data changed. Reopen the page before saving." }
+                val next=parse(key,args["value"] as String)
+                records.put(key,next)
+                push(t,remote.data,remote.sha)
+                return next.toString()
+            }
+        }
+        return null
+    }
+
+    @Synchronized fun <T> mail(c:Context,change:(JSONObject)->T):T {
+        val t=token(c)
+        val remote=current(t)
+        val accounts=remote.data.getJSONObject("accounts")
+        val before=accounts.toString()
+        val result=change(accounts)
+        if(before!=accounts.toString()) push(t,remote.data,remote.sha)
+        return result
     }
 }
-

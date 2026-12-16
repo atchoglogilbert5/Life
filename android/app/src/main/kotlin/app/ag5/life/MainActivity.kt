@@ -116,26 +116,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        WorkManager.getInstance(applicationContext).cancelUniqueWork("ops-progress")
         MethodChannel(engine.dartExecutor.binaryMessenger,"ops/progress").setMethodCallHandler { call, result ->
-            if (call.method=="tokenPage") {
+            if (call.method != "legacy") {
+                result.notImplemented()
+            } else executor.execute {
                 try {
-                    val url="https://github.com/settings/personal-access-tokens/new?name=Ops+Backup&contents=write&target_name=atchoglogilbert5"
-                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-                    result.success(null)
-                } catch (_:Exception) { result.error("link","Open GitHub token settings in your browser.",null) }
-                return@setMethodCallHandler
-            }
-            executor.execute {
-                try {
-                    val args=call.arguments as? Map<*,*> ?: emptyMap<String,String>()
-                    val value=if(call.method=="backup" || call.method=="restore") {
-                        Progress.sync(applicationContext,args,call.method=="restore")
-                        null
-                    } else Progress.local(applicationContext,call.method,args)
-                    runOnUiThread { result.success(value) }
-                } catch(e:Exception) {
-                    val reason=if(e is IllegalArgumentException) e.message else "Could not complete the operation. Check storage and network access."
-                    runOnUiThread { result.error("progress",reason,null) }
+                    val data = Progress.legacy(applicationContext)
+                    runOnUiThread { result.success(data) }
+                } catch (_:Exception) {
+                    runOnUiThread { result.error("migration","Cannot read existing progress",null) }
                 }
             }
         }

@@ -73,6 +73,13 @@ class _ResultsState extends State<Results> {
           onTap: () => Navigator.pop(context,'auto')),
       ])));
     if (choice == null || !mounted) return;
+    await mark(day,choice);
+  }
+
+  bool saving = false;
+  Future<void> mark(String day,String choice) async {
+    if (saving) return;
+    saving = true;
     final next = {...marks!,day: choice};
     if (choice == 'auto') next.remove(day);
     try {
@@ -80,7 +87,7 @@ class _ResultsState extends State<Results> {
       if (mounted) setState(() => marks = next);
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save result')));
-    }
+    } finally { saving = false; }
   }
 
   @override
@@ -106,13 +113,17 @@ class _ResultsState extends State<Results> {
             final date = DateTime(month.year,month.month,n);
             final day = date.toIso8601String().substring(0,10);
             final o = marks!.containsKey(day) ? Outcome.values.byName(marks![day]!) : automatic(day,widget.shifts);
-            return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
+            return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(
+              onTap: () => o == Outcome.empty ? mark(day,Outcome.uni.name) : edit(day),
+              onLongPress: () => edit(day),
               child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
                 borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Colors.white : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
                 child: Text('$n',style: TextStyle(color: o==Outcome.uni ? Colors.white : o.color,
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
         const SizedBox(height: 14),
+        const Text('Tap a red day to mark Uni. Hold any day for more options.',style:TextStyle(color:muted,fontSize:12)),
+        const SizedBox(height:8),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
           Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
 
