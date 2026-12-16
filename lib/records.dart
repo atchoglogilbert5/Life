@@ -289,18 +289,18 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       if (loadFailed) SliverToBoxAdapter(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
       else if (visible.isEmpty) SliverToBoxAdapter(child:Padding(padding:EdgeInsets.symmetric(vertical:shift?12:64),child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        Icon(shift?Icons.event_available_outlined:Icons.receipt_long_outlined,size:36,color:muted),
+        Icon(shift?Icons.event_available_outlined:Icons.receipt_long_outlined,size:36,color:mutedColor(context)),
         const SizedBox(height:14),
         Text(shift?'No shifts scheduled':income?'No receivables':'No payables',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
         const SizedBox(height:6),
-        Text(records.isEmpty?'Add your first entry to get started.':'No entries match this filter.',style:const TextStyle(color:muted,fontSize:13)),
+        Text(records.isEmpty?'Add your first entry to get started.':'No entries match this filter.',style:TextStyle(color:mutedColor(context),fontSize:13)),
         const SizedBox(height:16),
         OutlinedButton.icon(onPressed:saving?null:()=>edit(),icon:const Icon(Icons.add,size:18),label:Text(shift?'Add shift':income?'Add receivable':'Add payable')),
       ]))))
       else SliverList.builder(itemCount: visible.length, itemBuilder: (context, i) {
         final index = visible[i].key;
         final r = visible[i].value;
-        return Card(color:panel,margin:const EdgeInsets.fromLTRB(16,10,16,0),child:ListTile(
+        return Card(color:panelColor(context),margin:const EdgeInsets.fromLTRB(16,10,16,0),child:ListTile(
           title: Text(r['name'] ?? ''),
           subtitle: Text([r['type'], r['date'], if (shift) "${r['start']}–${r['end']} · ${(paidMinutes(r) / 60).toStringAsFixed(2)} paid h", if (shift && earnings(r) != null) '€${earnings(r)!.toStringAsFixed(2)} gross', if (shift) r['payment'] ?? 'Unpaid', if (!shift && (r['amount'] ?? '').isNotEmpty) "€${r['amount']}", r['status'], if (r['priority'] != null && r['priority'] != 'Normal') r['priority']].whereType<String>().join(' · ')),
           onTap: saving ? null : () => edit(index),
