@@ -407,7 +407,7 @@ class _MoneyPageState extends State<MoneyPage> {
   @override
   Widget build(BuildContext context){
     final content=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
+      if(!widget.embedded)Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
       RecordsPage(key:receivable,kind:RecordKind.income,embedded:true,includeWorkLog:true),
       const Divider(indent:16,endIndent:16),
       DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
