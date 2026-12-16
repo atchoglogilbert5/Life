@@ -166,7 +166,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
                   final t=await showTimePicker(context:context,initialTime:TimeOfDay(hour:n~/60,minute:n%60));
                   if(t!=null && context.mounted) fields[k]!.text="${t.hour.toString().padLeft(2,'0')}:${t.minute.toString().padLeft(2,'0')}";
                 },decoration:InputDecoration(labelText:k=='start'?'Start':'End',hintText:'00:00',suffixIcon:const Icon(Icons.schedule,size:18)),
-                validator:(v)=>minutes(v??'')==null?'Select time':null)))]),
+                validator:(v)=>minutes(v??'')==null?'Select time':null))]),
               TextFormField(controller: fields['breaks'], decoration: const InputDecoration(labelText: 'Unpaid break (minutes)'), keyboardType: TextInputType.number, validator: (v) {
                 final b = int.tryParse(v ?? '');
                 final a = minutes(fields['start']!.text);
@@ -184,7 +184,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
               }),
               DropdownButtonFormField<String>(initialValue: payment, decoration: const InputDecoration(labelText: 'Payment status'), items: payments.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(), onChanged: (v) => update(() => payment = v!)),
             ],
-            TextFormField(controller: fields['amount'], decoration: InputDecoration(labelText: shift ? 'Fixed gross payment (€), if no hourly wage' : 'Amount in EUR (optional)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
+            TextFormField(controller: fields['amount'], decoration: InputDecoration(labelText: shift ? 'Fixed gross pay (€)' : 'Amount in EUR (optional)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) {
               if (v == null || v.trim().isEmpty) return null;
               final n = double.tryParse(v.replaceAll(',', '.'));
               return n == null || !n.isFinite || n < 0 ? 'Enter a valid amount' : null;
@@ -260,7 +260,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
             TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
             if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
           const Divider(height:18,color:edge),
-          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Unpaid / part','$unpaid')]),
+          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')]),
         ])),
       if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
       if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
@@ -273,7 +273,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         Text(records.isEmpty?'Add your first entry to get started.':'No entries match this filter.',style:const TextStyle(color:muted,fontSize:13)),
         const SizedBox(height:16),
         OutlinedButton.icon(onPressed:saving?null:()=>edit(),icon:const Icon(Icons.add,size:18),label:Text(shift?'Add shift':income?'Add receivable':'Add payable')),
-      ])))))
+      ]))))
       else Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (context, i) {
         final index = visible[i].key;
         final r = visible[i].value;
@@ -288,4 +288,6 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     ]);
   }
 }
+
+
 
