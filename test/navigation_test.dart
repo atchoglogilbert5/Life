@@ -39,7 +39,7 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Open Profile'));
+    await tester.tap(find.text('Open Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
     await tester.pumpAndSettle();
@@ -62,7 +62,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Connect Gmail'), findsNothing);
-    await tester.tap(find.text('Open Profile'));
+    await tester.tap(find.text('Open Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
     await tester.pumpAndSettle();
@@ -85,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('AG4: SMTP failed (MessagingException)'), findsOneWidget);
-    await tester.tap(find.text('Open Profile'));
+    await tester.tap(find.text('Open Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('SMTP failed (MessagingException)'), findsOneWidget);
