@@ -42,7 +42,7 @@ class ShiftMail {
   final MailOutcome outcome;
 
   String get dayDetails {
-    final text=offer.current;
+    final text=offer.text;
     if(mailDates(offer).length<=1)return text;
     final selected=<String>[];
     var include=false;
@@ -53,6 +53,8 @@ class ShiftMail {
     }
     return selected.join('\n');
   }
+
+  bool get hasConcreteHours => hours!='Not specified' && (hours.contains(' – ') || (hours.contains('Start:') && hours.contains('End:')));
 
   String get hours {
     final text=dayDetails;
@@ -95,7 +97,7 @@ List<ShiftMail> classifyMail(List<InboxMail> messages) {
     final dates=mailDates(m);
     final cancelled=no.hasMatch(m.text);
     final confirmed=yes.hasMatch(m.text) && !cancelled && !tentative.hasMatch(m.text) && !general.hasMatch(m.text);
-    final actualOffer=work.hasMatch(m.text) && (offer.hasMatch(m.text)||shiftDate.hasMatch(m.text)&&timeMarker.hasMatch(m.text)) && !general.hasMatch(m.text);
+    final actualOffer=work.hasMatch(m.text) && (offer.hasMatch(m.text)||shiftDate.hasMatch(m.text)&&timeMarker.hasMatch(m.text)) && !general.hasMatch(m.text) && dates.any((d)=>ShiftMail(m,d,MailOutcome.possible).hasConcreteHours);
     if(existing==null && (!work.hasMatch(m.text)||dates.isEmpty||(!confirmed&&!actualOffer)))continue;
     if(existing!=null && !cancelled && !confirmed && !actualOffer){
       for(final d in existing.keys.toList()){
@@ -109,10 +111,10 @@ List<ShiftMail> classifyMail(List<InboxMail> messages) {
     for(final d in relevant){
       final previous=entries[d];
       if(cancelled && previous==null)continue;
-      if(!cancelled&&!confirmed&&!actualOffer)continue;
+      if(!cancelled&&!confirmed&&(!actualOffer||!ShiftMail(m,d,MailOutcome.possible).hasConcreteHours))continue;
       if(dates.isEmpty && previous==null)continue;
       final outcome=cancelled?MailOutcome.cancelled:confirmed?MailOutcome.confirmed:previous?.outcome==MailOutcome.confirmed?MailOutcome.confirmed:MailOutcome.possible;
-      final source=actualOffer||previous==null?m:previous.offer;
+      final source=(actualOffer&&ShiftMail(m,d,MailOutcome.possible).hasConcreteHours)||previous==null?m:previous.offer;
       entries[d]=ShiftMail(m,d,outcome,offer:source);
     }
   }
