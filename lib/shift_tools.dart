@@ -150,7 +150,7 @@ Outcome inboxOutcome(String day,List<Map<String,String>> shifts,Map<String,Strin
   if(base==Outcome.uni||base==Outcome.sure)return base;
   final matches=mail.where((m)=>m.day==day);
   if(matches.any((m)=>m.outcome==MailOutcome.confirmed))return Outcome.sure;
-  if(base==Outcome.possible||matches.any((m)=>m.outcome==MailOutcome.possible))return Outcome.possible;
+  if(matches.any((m)=>m.outcome==MailOutcome.possible))return Outcome.possible;
   return Outcome.empty;
 }
 
@@ -244,22 +244,63 @@ class _ResultsState extends State<Results> {
   Widget dot(Outcome o) => Container(width: 14, height: 14,
     decoration: BoxDecoration(color: o.color, shape: BoxShape.circle, border: Border.all(color: Colors.white54)));
 
+  Widget shiftDetailRow(IconData icon,String label,String value)=>Padding(
+    padding:const EdgeInsets.symmetric(vertical:6),
+    child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Icon(icon,size:17,color:mutedColor(context)),const SizedBox(width:10),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(label,style:TextStyle(fontSize:11,color:mutedColor(context))),
+        const SizedBox(height:3),Text(value,style:const TextStyle(fontWeight:FontWeight.w500)),
+      ])),
+    ]),
+  );
+
+  Widget shiftOfferCard(ShiftMail m){
+    final outcome=m.outcome==MailOutcome.confirmed?Outcome.sure:m.outcome==MailOutcome.possible?Outcome.possible:Outcome.empty;
+    final label=m.outcome==MailOutcome.confirmed?'Confirmed':m.outcome==MailOutcome.possible?'Possible shift':'Cancelled';
+    return Container(
+      margin:const EdgeInsets.only(bottom:12),
+      padding:const EdgeInsets.all(14),
+      decoration:BoxDecoration(color:panelColor(context),borderRadius:BorderRadius.circular(14),
+        border:Border.all(color:edgeColor(context))),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          Expanded(child:Text(m.mail.company.isEmpty?m.mail.sender:m.mail.company,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600))),
+          dot(outcome),const SizedBox(width:6),Text(label,style:TextStyle(color:outcome.color,fontSize:12)),
+        ]),
+        const SizedBox(height:8),
+        shiftDetailRow(Icons.schedule,'Hours',m.hours),
+        shiftDetailRow(Icons.location_on_outlined,'Location',m.location),
+        shiftDetailRow(Icons.work_outline,'Details',m.offer.subject),
+        ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Offer details'),children:[
+          SelectableText(m.dayDetails.isEmpty?m.offer.current:m.dayDetails),
+        ]),
+        ExpansionTile(tilePadding:EdgeInsets.zero,title:const Text('Latest email'),children:[mailDetails(context,m.mail)]),
+      ]),
+    );
+  }
+
   Future<void> edit(String day) async {
     final matches=classifyMail(inboxSync.snapshot.messages).where((m)=>m.day==day).toList()..sort((a,b)=>b.mail.received.compareTo(a.mail.received));
-    final choice = await showModalBottomSheet<String>(context: context, isScrollControlled:true, builder: (context) =>
-      SafeArea(child: SizedBox(height:MediaQuery.sizeOf(context).height*0.78,child:ListView(children: [
-        ListTile(title: Text(day), subtitle: Text(widget.shifts.where((s) => s['date']==day)
-          .map((s) => "${s['name']} · ${s['status']}").join('\n'))),
-        if(matches.isEmpty) const ListTile(title:Text('No matching shift emails')),
-        for(final m in matches) ExpansionTile(
-          leading:dot(m.outcome==MailOutcome.confirmed?Outcome.sure:m.outcome==MailOutcome.possible?Outcome.possible:Outcome.empty),
-          title:Text(m.mail.company.isEmpty?m.mail.sender:m.mail.company),
-          subtitle:Text('${m.outcome.name} · ${m.mail.subject}'),children:[mailDetails(context,m.mail)]),
-        ListTile(leading: dot(Outcome.uni), title: Text(Outcome.uni.label), selected: marks![day]==Outcome.uni.name,
-            onTap: () => Navigator.pop(context,Outcome.uni.name)),
-        ListTile(title: Text('Automatic · ${inboxOutcome(day,widget.shifts,{},matches).label}'),
-          onTap: () => Navigator.pop(context,'auto')),
-      ]))));
+    final logged=widget.shifts.where((s)=>s['date']==day).toList();
+    final choice=await showModalBottomSheet<String>(context:context,isScrollControlled:true,showDragHandle:true,builder:(context)=>
+      SafeArea(child:SizedBox(height:MediaQuery.sizeOf(context).height*.78,child:ListView(
+        padding:const EdgeInsets.fromLTRB(18,4,18,16),children:[
+          Text(MaterialLocalizations.of(context).formatFullDate(DateTime.parse(day)),style:Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height:8),
+          Text('${matches.where((m)=>m.outcome!=MailOutcome.cancelled).length} shift offers',style:TextStyle(color:mutedColor(context))),
+          const SizedBox(height:16),
+          if(matches.isEmpty) const Text('No concrete shift offers found for this day.'),
+          for(final m in matches) shiftOfferCard(m),
+          if(logged.isNotEmpty) ...[
+            const Text('Work Log',style:TextStyle(fontWeight:FontWeight.w600)),
+            for(final r in logged) ListTile(contentPadding:EdgeInsets.zero,title:Text(r['name']??''),subtitle:Text("${r['start']??'—'} – ${r['end']??'—'} · ${r['status']??''}")),
+          ],
+          const Divider(),
+          ListTile(leading:dot(Outcome.uni),title:const Text('University'),selected:marks![day]==Outcome.uni.name,onTap:()=>Navigator.pop(context,Outcome.uni.name)),
+          ListTile(title:Text('Automatic · ${inboxOutcome(day,widget.shifts,{},matches).label}'),onTap:()=>Navigator.pop(context,'auto')),
+        ],
+      ))));
     if (choice == null || !mounted) return;
     final next = {...marks!,day: choice};
     if (choice == 'auto') next.remove(day);
