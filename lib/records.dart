@@ -359,7 +359,7 @@ class _MoneyPageState extends State<MoneyPage> {
       await Future.wait([if(receivable.currentState!=null) receivable.currentState!.load(),if(payable.currentState!=null) payable.currentState!.load(),inboxSync.refresh()]);
     },
     child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Money',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
+      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
       RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
       DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
