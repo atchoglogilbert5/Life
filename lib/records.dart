@@ -284,6 +284,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
               if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
             child:Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')])),
         ),
+      if(shift && loaded && !loadFailed && visible.isNotEmpty) SliverToBoxAdapter(child:Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:OutlinedButton(onPressed:saving?null:()=>edit(),child:const Text('Add shift')))),
       if (error != null) SliverToBoxAdapter(child:Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
       if (loadFailed) SliverToBoxAdapter(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
       else if (!loaded) const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
@@ -313,7 +314,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
         
-        IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
+        if(!shift) IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
       if (shift) SectionTabs(pages,pages[page],(name){
         final index = pages.indexOf(name);
