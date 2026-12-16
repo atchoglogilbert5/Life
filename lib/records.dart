@@ -124,7 +124,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   }
 
   List<String> get sectionErrors=>[
-    if(error!=null)error!,
+    ?error,
     if(income && inboxSync.failure!=null)inboxSync.failure!,
     if(income)...inboxSync.snapshot.errors,
   ];
@@ -352,9 +352,9 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     ]);
     final log=widget.embedded?scroll:RefreshIndicator(onRefresh:() async {await load(); if(income) await inboxSync.refresh();},child:scroll);
     if(widget.logOnly)return log;
-    if(widget.workOnly)return Applications(embedded:true,
+    if(widget.workOnly){return Applications(embedded:true,
       onProfile:()=>ref.read(selection.notifier).select(Section.profile),
-      calendar:loaded&&!loadFailed?Results(shifts:records,store:ref.read(recordsStoreProvider)):Text(error??'Loading schedule…'));
+      calendar:loaded&&!loadFailed?Results(shifts:records,store:ref.read(recordsStoreProvider)):Text(error??'Loading schedule…'));}
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if(widget.embedded && shift) ...[
         Padding(padding:const EdgeInsets.all(16),child:Text('Work',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
