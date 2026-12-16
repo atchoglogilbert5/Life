@@ -381,11 +381,14 @@ private object Mail {
             val account = root.optJSONObject(email)
             when(method) {
                 "oauth" -> {
-                    val linked = account ?: JSONObject().put("active",false).put("jobs",JSONObject())
+                    val linked = account ?: JSONObject().put("active",true).put("jobs",JSONObject())
+                    if (account == null) {
+                        linked.put("sessionId",UUID.randomUUID().toString()).put("sessionStartedAt",System.currentTimeMillis()).put("sessionSent",0)
+                    }
                     linked.remove("secret")
                     linked.remove("lastError")
                     linked.remove("lastErrorAt")
-                    root.put(email,linked.put("oauth",true).put("active",false)) // Only saved after both IMAP and SMTP authenticate.
+                    root.put(email,linked.put("oauth",true)) // Only saved after both IMAP and SMTP authenticate.
                     recordConnectionError(c,null)
                 }
                 "test" -> { account?.remove("lastError"); account?.remove("lastErrorAt") }
@@ -442,7 +445,7 @@ private object Mail {
             manager.enqueueUniquePeriodicWork("applications",ExistingPeriodicWorkPolicy.KEEP,
                 PeriodicWorkRequest.Builder(ApplicationWorker::class.java,15,TimeUnit.MINUTES)
                     .setConstraints(network).build())
-            if (method == "queue" || method == "toggle") manager.enqueue(OneTimeWorkRequest.Builder(ApplicationWorker::class.java)
+            if (method == "queue" || method == "toggle" || method == "oauth") manager.enqueue(OneTimeWorkRequest.Builder(ApplicationWorker::class.java)
                 .setConstraints(network).build())
         } else manager.cancelUniqueWork("applications")
         return state
