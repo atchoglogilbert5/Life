@@ -90,10 +90,10 @@ class _BackupPanelState extends ConsumerState<BackupPanel> {
     final enabled=status['enabled']==true;
     final time=int.tryParse(status['time']??'');
     return Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(
-      color:panel,borderRadius:BorderRadius.circular(16)),child:Column(
+      color:panelColor(context),borderRadius:BorderRadius.circular(16)),child:Column(
       crossAxisAlignment:CrossAxisAlignment.stretch,spacing:10,children:[
         const Text('GitHub backup',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
-        const Text('Shifts, AR, AP, availability and results are stored on this phone. Back up encrypted copies to the private Ops-Data repository. Gmail stays separate.',style:TextStyle(color:muted,fontSize:13)),
+        Text('Shifts, AR, AP, availability and results are stored on this phone. Back up encrypted copies to the private Ops-Data repository. Gmail stays separate.',style:TextStyle(color:mutedColor(context),fontSize:13)),
         if(enabled) Text(status['pending']==true?'Changes pending':'Automatic backup on'),
         if(time!=null) Text('Last sync · ${DateTime.fromMillisecondsSinceEpoch(time).toString().substring(0,16)}'),
         if(notice!=null || (status['error']??'')!='') Text(notice??status['error']),
