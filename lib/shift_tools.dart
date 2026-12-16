@@ -28,6 +28,10 @@ Outcome automatic(String day, List<Map<String,String>> shifts) {
   return result;
 }
 
+// Only university blocks are manual. Legacy manual work outcomes are ignored.
+Outcome calendarOutcome(String day, List<Map<String,String>> shifts, Map<String,String> marks) =>
+    marks[day] == Outcome.uni.name ? Outcome.uni : automatic(day, shifts);
+
 class Results extends StatefulWidget {
   const Results({super.key, required this.shifts,required this.store});
   final RecordsStore store;
@@ -52,6 +56,7 @@ class _ResultsState extends State<Results> {
   Future<void> load() async {
     try {
       final values = Map<String,String>.from(jsonDecode(await widget.store.read(key) ?? '{}'));
+      values.removeWhere((_, value) => value != Outcome.uni.name);
       if (mounted) setState(() => marks = values);
     } catch (_) {
       if (mounted) setState(() => error = 'Unable to load results');
@@ -66,10 +71,9 @@ class _ResultsState extends State<Results> {
       SafeArea(child: ListView(shrinkWrap: true, children: [
         ListTile(title: Text(day), subtitle: Text(widget.shifts.where((s) => s['date']==day)
           .map((s) => "${s['name']} · ${s['status']}").join('\n'))),
-        for (final o in Outcome.values)
-          ListTile(leading: dot(o), title: Text(o.label), selected: marks![day]==o.name,
-            onTap: () => Navigator.pop(context,o.name)),
-        ListTile(title: Text('Use shifts · ${automatic(day,widget.shifts).label}'),
+        ListTile(leading: dot(Outcome.uni), title: Text(Outcome.uni.label), selected: marks![day]==Outcome.uni.name,
+            onTap: () => Navigator.pop(context,Outcome.uni.name)),
+        ListTile(title: Text('Automatic · ${automatic(day,widget.shifts).label}'),
           onTap: () => Navigator.pop(context,'auto')),
       ])));
     if (choice == null || !mounted) return;
@@ -105,7 +109,7 @@ class _ResultsState extends State<Results> {
             final n = i-offset+1;
             final date = DateTime(month.year,month.month,n);
             final day = date.toIso8601String().substring(0,10);
-            final o = marks!.containsKey(day) ? Outcome.values.byName(marks![day]!) : automatic(day,widget.shifts);
+            final o = calendarOutcome(day,widget.shifts,marks!);
             return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
               child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
                 borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Colors.white : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
@@ -113,6 +117,8 @@ class _ResultsState extends State<Results> {
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
         const SizedBox(height: 14),
+        const Text('Work statuses are calculated from shift records. Only university days can be marked manually.',style:TextStyle(color:muted,fontSize:12)),
+        const SizedBox(height: 8),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
           Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
 
