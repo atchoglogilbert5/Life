@@ -155,7 +155,9 @@ void main() {
     expect(find.text('AG4'), findsOneWidget);
     expect(find.text('AG5'), findsOneWidget);
     expect(find.text('Sent'), findsOneWidget);
-    expect(find.text('Queued'), findsOneWidget);
+    expect(find.text('Sending'), findsOneWidget);
+    expect(find.text('Paused'), findsOneWidget);
+    expect(find.text('Queued'), findsNothing);
     expect(find.text('Review'), findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert4@gmail.com'))).data, '1');
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
@@ -196,22 +198,23 @@ void main() {
     await tester.tap(find.text('Work Log'));
     await tester.pumpAndSettle();
     expect(find.text('Paid hours'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('nav-ar')));
+    await tester.tap(find.byKey(const ValueKey('nav-money')));
     await tester.pumpAndSettle();
-    expect(find.text('AR'), findsOneWidget);
+    expect(find.text('AR'), findsNothing);
+    expect(find.text('AP'), findsNothing);
     expect(find.text('Accounts Receivable'), findsOneWidget);
+    expect(find.text('Accounts Payable'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Accounts Payable')).dy));
     await tester.tap(find.text('Outstanding'));
     await tester.pumpAndSettle();
     expect(find.text('Received'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('nav-ap')));
+    await tester.ensureVisible(find.text('Legal & Compliance'));
     await tester.pumpAndSettle();
-    expect(find.text('AP'), findsOneWidget);
-    expect(find.text('Accounts Payable'), findsOneWidget);
     await tester.tap(find.text('Legal & Compliance'));
     await tester.pumpAndSettle();
     expect(find.text('Payments'), findsOneWidget);
   });
-  testWidgets('Android navigation keeps selection and four labeled symbols', (tester) async {
+  testWidgets('Android navigation keeps selection and three labeled symbols', (tester) async {
 
     final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -248,11 +251,11 @@ void main() {
           expect(find.text('Save'), findsNothing);
         }
         final symbols = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).where((p) => p.painter is LifeSymbol).toList();
-        expect(symbols.length, 4);
+        expect(symbols.length, 3);
         for (final paint in symbols) {
           final symbol = paint.painter! as LifeSymbol;
           expect(paint.size, const Size.square(24));
-          expect(symbol.color, symbol.index == section.index ? Colors.white : const Color(0xffaaaaaa));
+          expect(symbol.color, symbol.index == (section == Section.profile ? 3 : section.index) ? Colors.white : const Color(0xffaaaaaa));
         }
       }
     }
