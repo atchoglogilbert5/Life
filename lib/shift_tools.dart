@@ -287,8 +287,6 @@ class _ResultsState extends State<Results> {
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
         const SizedBox(height: 14),
-        Text('Colors use work records and matching inbox emails. Green requires explicit confirmation; yellow is possible. Red means no match found, not proof of no work. Only university days are manual.',style:TextStyle(color:mutedColor(context),fontSize:12)),
-        const SizedBox(height: 8),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
           Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
 
@@ -489,12 +487,35 @@ class _ApplicationsState extends State<Applications> {
     if(mounted) await run('list');
   }
 
-  Widget accountSummary(dynamic a) => Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
-    Expanded(child:Text(accountLabel(a['email']),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600))),
-    Container(width:8,height:8,decoration:BoxDecoration(color:statusColor(a),shape:BoxShape.circle)),
-    const SizedBox(width:8),
-    Text(sendingStatus(a),style:TextStyle(color:statusColor(a),fontSize:13)),
-  ]));
+  Widget accountSummary(dynamic a) {
+    final String email=a['email'];
+    final active=a['active']==true;
+    final color=statusColor(a);
+    return Row(children:[
+      Expanded(child:InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
+        Expanded(child:Text(accountLabel(email),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600))),
+        Text(sendingStatus(a),key:ValueKey('summary-status-$email'),style:TextStyle(color:color,fontSize:13)),
+      ])))),
+      IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
+        onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
+        icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:21,color:color)),
+    ]);
+  }
+
+  Future<void> crawlerDetails()=>openTool(context,Scaffold(
+    appBar:AppBar(title:const Text('Indeed Crawler')),
+    body:ListView(padding:const EdgeInsets.all(16),children:const [
+      ListTile(leading:Icon(Icons.search),title:Text('Not configured'),subtitle:Text('The crawler has not been implemented. No jobs are being collected.')),
+    ]),
+  ));
+
+  Widget crawlerSummary()=>Row(children:[
+    Expanded(child:InkWell(onTap:crawlerDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Row(children:[
+      const Expanded(child:Text('Crawler',style:TextStyle(fontWeight:FontWeight.w600))),
+      Text('Not configured',style:TextStyle(color:Theme.of(context).colorScheme.error,fontSize:13)),
+    ])))),
+    const IconButton(tooltip:'Crawler unavailable',onPressed:null,icon:Icon(Icons.pause_circle_outline,size:21)),
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -502,25 +523,13 @@ class _ApplicationsState extends State<Applications> {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
       return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
         if(!widget.details) ...[
-          Material(type:MaterialType.transparency,child:InkWell(onTap:applicationDetails,child:DashboardSection('Gmail accounts',
-            action:const Icon(Icons.chevron_right),
-            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-              if(linked.isEmpty) Text(error==null?'No connected accounts':'Error',style:TextStyle(color:error==null?mutedColor(context):Theme.of(context).colorScheme.error)),
-              for(final a in linked) accountSummary(a),
-            ]),
-          ))),
-          Material(type:MaterialType.transparency,child:InkWell(onTap:()=>openTool(context,Scaffold(
-            appBar:AppBar(title:const Text('Indeed Crawler')),
-            body:ListView(padding:const EdgeInsets.all(16),children:const [
-              ListTile(leading:Icon(Icons.search),title:Text('Not configured'),subtitle:Text('The crawler has not been implemented. No jobs are being collected.')),
-            ]),
-          )),child:DashboardSection('Indeed Crawler',action:const Icon(Icons.chevron_right),
-            child:Row(children:[
-              Container(width:8,height:8,decoration:const BoxDecoration(color:Color(0xffffd85c),shape:BoxShape.circle)),
-              const SizedBox(width:8),
-              const Text('Not configured'),
-            ]),
-          ))),
+          Padding(padding:const EdgeInsets.fromLTRB(16,0,16,8),child:Column(children:[
+            if(linked.isEmpty) ListTile(contentPadding:EdgeInsets.zero,onTap:applicationDetails,
+              title:Text(error==null?'No connected accounts':'Error',style:TextStyle(color:error==null?mutedColor(context):Theme.of(context).colorScheme.error)),
+              trailing:const Icon(Icons.chevron_right)),
+            for(final a in linked) accountSummary(a),
+            crawlerSummary(),
+          ])),
           if(widget.calendar!=null) widget.calendar!,
         ] else ...[
           DashboardSection('Gmail accounts',
