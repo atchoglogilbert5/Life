@@ -26,23 +26,16 @@ class LifeSymbol extends CustomPainter {
           ..lineTo(16, 7);
       case 1:
         path
-          ..moveTo(9, 7)
-          ..lineTo(6.8, 3)
-          ..lineTo(17.2, 3)
-          ..lineTo(15, 7)
-          ..close()
-          ..moveTo(9, 7)
-          ..cubicTo(1, 13, 0, 21, 9, 21)
-          ..lineTo(15, 21)
-          ..cubicTo(24, 21, 23, 13, 15, 7)
-          ..moveTo(12, 11)
-          ..lineTo(12, 18)
-          ..moveTo(14, 12)
-          ..lineTo(11.4, 12)
-          ..cubicTo(9.4, 12, 9.4, 14.5, 11.4, 14.5)
-          ..lineTo(12.6, 14.5)
-          ..cubicTo(14.6, 14.5, 14.6, 17, 12.6, 17)
-          ..lineTo(10, 17);
+          ..moveTo(3, 8)
+          ..lineTo(21, 8)
+          ..moveTo(16, 3)
+          ..lineTo(21, 8)
+          ..lineTo(16, 13)
+          ..moveTo(21, 16)
+          ..lineTo(3, 16)
+          ..moveTo(8, 11)
+          ..lineTo(3, 16)
+          ..lineTo(8, 21);
       case 2:
         path
           ..moveTo(4, 20)
