@@ -12,7 +12,7 @@ import 'profile.dart';
 
 enum Section {
   shifts('Shifts'),
-  money('Money'),
+  money('Accounting'),
   profile('Settings');
 
   const Section(this.label);
