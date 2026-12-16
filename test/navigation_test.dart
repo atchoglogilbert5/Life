@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life/navigation.dart';
 import 'package:flutter/services.dart';
-import 'package:life/symbol.dart';
 import 'package:life/records.dart';
 import 'package:life/shift_tools.dart';
 import 'package:life/calendar_mail.dart';
@@ -148,7 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('AG5: Error'),findsOneWidget);
     expect(find.byTooltip('AG4: Sending'),findsOneWidget);
-    expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsOneWidget);
+    expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsNothing);
     await tester.ensureVisible(find.byTooltip('Schedule refresh error'));
     await tester.tap(find.byTooltip('Schedule refresh error'));
     await tester.pumpAndSettle();
@@ -166,7 +165,7 @@ void main() {
   test('Inbox shift confirmation, possible offer, cancellation and payment todos', () {
     final date=DateTime(2026,12,16,12);
     InboxMail row(String subject,String body,{int hours=0})=>InboxMail('demo@example.org','work@example.org','MKS',subject,body,date.add(Duration(hours:hours)));
-    final offer=row('Schicht 18.12.2026','Bist du verfügbar?');
+    final offer=row('Schicht 18.12.2026','Bist du verfügbar? 17:30–23:00 Uhr');
     final confirmed=row('Einsatz 19.12.2026','Du bist verbindlich gebucht.');
     final cancel=row('Re: Einsatz 19.12.2026','Abgesagt',hours:1);
     expect(classifyMail([offer,confirmed]).map((m)=>m.outcome),[MailOutcome.possible,MailOutcome.confirmed]);
@@ -182,7 +181,8 @@ void main() {
     final reply=row('Re: Schicht 18.12.2026','Vielen Dank für deine Rückmeldung.',hours:1);
     final interview=row('Vorstellungsgespräch 20.12.2026','Wir haben deine Bewerbung als Aushilfe erhalten.');
     final generic=row('Bewerbung 21.12.2026','Wir melden uns bei dir wegen möglicher Schichten.');
-    final results=classifyMail([offer,reply,interview,generic]);
+    final noHours=row('Schicht 22.12.2026','Bist du verfügbar?');
+    final results=classifyMail([offer,reply,interview,generic,noHours]);
     expect(results.length,1);
     expect(results.single.day,'2026-12-18');
     expect(results.single.outcome,MailOutcome.possible);
@@ -222,7 +222,7 @@ void main() {
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
     await tester.tap(find.byTooltip('AG4: Sending'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Details'));
+    await tester.tap(find.byTooltip('Details'));
     await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
@@ -253,9 +253,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Schedule'),findsNothing);
     expect(find.text('Accounts Receivable'),findsOneWidget);
-    expect(find.text('Work Log'),findsOneWidget);
-    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Work Log')).dy));
-    expect(tester.getTopLeft(find.text('Work Log')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
+    expect(find.text('Work Log'),findsNWidgets(2));
+    expect(tester.getTopLeft(find.text('Work Log').last).dy,lessThan(tester.getTopLeft(find.text('Accounts Receivable')).dy));
+    expect(tester.getTopLeft(find.text('Accounts Receivable')).dy,lessThan(tester.getTopLeft(find.text('Bank Accounts')).dy));
+    expect(find.text('AR'),findsOneWidget);
+    expect(find.text('Bank'),findsOneWidget);
+    expect(find.text('AP'),findsOneWidget);
     await tester.ensureVisible(find.text('Add shift'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
@@ -270,51 +273,38 @@ void main() {
     expect(find.byTooltip('Refresh AP'),findsOneWidget);
     expect(find.byTooltip('Add record'),findsNothing);
   });
-  testWidgets('Android navigation keeps selection and two unlabeled symbols', (tester) async {
-
-    final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    tester.view.devicePixelRatio = 1;
+  testWidgets('Settings is in Home header and returns to selected tab', (tester) async {
+    debugDefaultTargetPlatformOverride=TargetPlatform.android;
+    addTearDown(()=>debugDefaultTargetPlatformOverride=null);
+    tester.view.devicePixelRatio=1;
     addTearDown(tester.view.reset);
-    Section selected = Section.shifts;
-    for (final width in [390.0, 720.0, 1200.0]) {
-      tester.view.physicalSize = Size(width, 800);
-      await tester.pumpWidget(app);
+    for(final width in [390.0,720.0,1200.0]){
+      tester.view.physicalSize=Size(width,800);
+      await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
       await tester.pumpAndSettle();
-      expect(find.byKey(ValueKey(selected)), findsOneWidget);
-      for (final section in Section.values) {
-        final item = find.byKey(ValueKey('nav-${section.name}'));
-        expect(item, findsOneWidget);
-        expect(find.descendant(of:item,matching:find.text(section.label)),findsNothing);
-        await tester.tap(item);
-        await tester.pumpAndSettle();
-        selected = section;
-        expect(find.byKey(ValueKey(section)), findsOneWidget);
-        if (section == Section.profile) {
-          expect(find.text('Connected Gmail Accounts'), findsOneWidget);
-          expect(find.text('Backup'), findsOneWidget);
-          expect(find.text('Connect Gmail'), findsNothing);
-          expect(find.byKey(const ValueKey('personal-profile-card')), findsOneWidget);
-          expect(find.text('Country'), findsNothing);
-          await tester.tap(find.byKey(const ValueKey('personal-profile-card')));
-          await tester.pumpAndSettle();
-          for (final label in ['Full name', 'Country', 'Age', 'Place of birth', 'Highest education']) {
-            expect(find.text(label), findsOneWidget);
-          }
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-          expect(find.text('Edit'), findsNothing);
-          expect(find.text('Save'), findsNothing);
-        }
-        final symbols = tester.widgetList<CustomPaint>(find.byType(CustomPaint)).where((p) => p.painter is LifeSymbol).toList();
-        expect(symbols.length, 2);
-        for (final paint in symbols) {
-          final symbol = paint.painter! as LifeSymbol;
-          expect(paint.size, const Size.square(24));
-          expect(symbol.color, symbol.index == (section == Section.profile ? 3 : section.index) ? Colors.white : const Color(0xffaaaaaa));
-        }
+      expect(find.text('Home'),findsOneWidget);
+      final settings=find.byKey(const ValueKey('nav-profile'));
+      expect(settings,findsOneWidget);
+      expect(tester.getCenter(settings).dx,greaterThan(width/2));
+      expect(find.byKey(const ValueKey('nav-shifts')),findsNothing);
+      await tester.tap(find.text('Accounting'));
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(find.text('Connected Gmail Accounts'),findsOneWidget);
+      expect(find.text('Backup'),findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('personal-profile-card')));
+      await tester.pumpAndSettle();
+      for(final label in ['Full name','Country','Age','Place of birth','Highest education']){
+        expect(find.text(label),findsOneWidget);
       }
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-shifts')));
+      await tester.pumpAndSettle();
+      expect(find.text('Home'),findsOneWidget);
+      expect(find.text('Accounts Receivable'),findsOneWidget);
+      expect(find.byKey(const ValueKey('nav-shifts')),findsNothing);
     }
   });
 }
