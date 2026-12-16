@@ -575,31 +575,6 @@ class _ApplicationsState extends State<Applications> {
     }
   }
 
-  Future<void> accountStatusPopup(dynamic a) async {
-    final email=a['email'] as String;
-    final active=a['active']==true;
-    final message=accountError(a);
-    final action=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
-      title:Text('${accountLabel(email)} · ${sendingStatus(a)}'),
-      scrollable:true,
-      content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(email),
-        const SizedBox(height:8),
-        if(message.isNotEmpty) SelectableText(message) else Text(active?'Sending enabled. Queued applications are sent automatically.':'Sending paused.'),
-        const SizedBox(height:8),
-        Text('Sent this session: ${a['sessionSent']??0}'),
-      ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context,'details'),child:const Text('Details')),
-        if(message.isNotEmpty) TextButton(onPressed:()=>Navigator.pop(context,'retry'),child:const Text('Retry')),
-        TextButton(onPressed:()=>Navigator.pop(context,'close'),child:const Text('Close')),
-      ],
-    ));
-    if(!mounted)return;
-    if(action=='details') await applicationDetails();
-    if(action=='retry'){await run('list');await inboxSync.refresh();}
-  }
-
   Widget accountSummary(dynamic a) {
     final String email=a['email'];
     final active=a['active']==true;
