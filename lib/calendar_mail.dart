@@ -4,7 +4,7 @@ class InboxMail {
   final String account,sender,company,subject,body;
   final DateTime received;
   factory InboxMail.fromMap(Map row) => InboxMail(row['account']?.toString()??'',row['from']?.toString()??'',row['company']?.toString()??'',row['subject']?.toString()??'',row['body']?.toString()??'',DateTime.fromMillisecondsSinceEpoch((row['received'] as num?)?.toInt()??0));
-  String get thread => sender.toLowerCase()+'|'+subject.toLowerCase().replaceFirst(RegExp(r'^(?:(?:re|aw|fw|fwd|wg):\s*)+',caseSensitive:false),'').trim();
+  String get thread =>  '${sender.toLowerCase()}|${subject.toLowerCase().replaceFirst(RegExp(r'^(?:(?:re|aw|fw|fwd|wg):\s*)+',caseSensitive:false),'').trim()}';
   String get current => body.split(RegExp(r'^\s*(?:>|On .+ wrote:|Am .+ schrieb.*:|[- ]*Original Message[- ]*|[- ]*Ursprüngliche Nachricht[- ]*|From:|Von:)',caseSensitive:false,multiLine:true)).first;
   String get text => '$subject\n$current';
 }
