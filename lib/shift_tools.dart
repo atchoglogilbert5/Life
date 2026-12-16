@@ -167,8 +167,10 @@ class _ApplicationsState extends State<Applications> {
               children: [Padding(padding: const EdgeInsets.all(16),child: SelectableText(m['body']))])])));
       } else {
         accounts=data;
-        if(action=='test' || action=='google'){
+        if(action=='test'){
           verified='Inbox and sending access verified.';
+        } else if(action=='google'){
+          verified='Google authorization granted. Use Test connection to verify inbox and sending access.';
         }
       }
     } on PlatformException catch (e) {
@@ -210,7 +212,7 @@ class _ApplicationsState extends State<Applications> {
   Widget account(dynamic a) {
     final String email=a['email'];
     return Card(child: Column(children: [
-      if (widget.settings) ListTile(title: Text(email),subtitle:Text(a['oauth']==true?'Connected':'Reconnect with Google'),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
+      if (widget.settings) ListTile(title: Text(email),subtitle:Text(a['oauth']==true?'Authorized · test connection':'Reconnect with Google'),trailing: IconButton(tooltip:'Disconnect',onPressed: busy ? null : () => remove(email),icon: const Icon(Icons.link_off)))
       else SwitchListTile(title: Text(email),subtitle: Text(a['active'] ? 'Sending enabled' : 'Paused'),value:a['active'],
         onChanged: busy ? null : (v) => run('toggle',{'email':email,'active':v})),
       Wrap(children: [
@@ -269,7 +271,7 @@ class _ApplicationsState extends State<Applications> {
         if(verified!=null) Text(verified!,style:const TextStyle(color:Color(0xff47cf89))),
         for(final a in accounts) account(a),
         const SizedBox(height:6),
-        const Text('Google will request full Gmail access for reading and sending mail.',style:TextStyle(color:muted,fontSize:12)),
+        const Text('Choose an account on your phone. Google will request Gmail access; use Test connection to check reading and sending.',style:TextStyle(color:muted,fontSize:12)),
       ]));
   }
 }
