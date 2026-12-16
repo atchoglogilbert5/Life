@@ -127,10 +127,9 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.onProfile,this.calendar});
+  const Applications({super.key,this.settings=false,this.onProfile});
   final bool settings;
   final VoidCallback? onProfile;
-  final Widget? calendar;
   @override
   State<Applications> createState() => _ApplicationsState();
 }
@@ -324,7 +323,10 @@ class _ApplicationsState extends State<Applications> {
               if(accountError(a).isNotEmpty) errorMessage('${accountLabel(a['email'])}: ${accountError(a)}'),
             ],
           ])),
-        if(widget.calendar != null) widget.calendar!,
+        DashboardSection('Indeed Crawler', child: const ListTile(
+          leading: Icon(Icons.search), title: Text('Coming soon'),
+          subtitle: Text('Crawler not configured yet.'),
+        )),
         if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
           DashboardSection('Application history', child: Column(children:[
             for(final a in linked.where((a)=>(a['jobs'] as List).isNotEmpty))
