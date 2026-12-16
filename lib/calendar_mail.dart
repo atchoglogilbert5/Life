@@ -60,12 +60,12 @@ class ShiftMail {
     for(final m in range.allMatches(text)){
       if(m[2]==null && m[4]==null && !RegExp(r'uhr|\bh\b',caseSensitive:false).hasMatch(m[0]!))continue;
       if(RegExp(r'^\d{1,2}\.\d{2}\.\d',caseSensitive:false).hasMatch(text.substring(m.start)))continue;
-      String clock(String h,String? min)=>h.padLeft(2,'0')+':'+(min??'00');
-      return clock(m[1]!,m[2])+' – '+clock(m[3]!,m[4]);
+      String clock(String h,String? min)=>'${h.padLeft(2,'0')}:${min??'00'}';
+      return '${clock(m[1]!,m[2])} – ${clock(m[3]!,m[4])}';
     }
     final start=RegExp(r'(?:beginn|start|treffzeit|schichtbeginn|einsatzbeginn)\s*:?\s*([0-2]?\d[:.][0-5]\d|\d{1,2}\s*uhr)',caseSensitive:false).firstMatch(text);
     final end=RegExp(r'(?:ende|end|schichtende|einsatzende)\s*:?\s*([0-2]?\d[:.][0-5]\d|\d{1,2}\s*uhr)',caseSensitive:false).firstMatch(text);
-    if(start!=null||end!=null)return [if(start!=null)'Start: '+start[1]!,if(end!=null)'End: '+end[1]!].join(' · ');
+    if(start!=null||end!=null)return [if(start!=null)'Start: ${start[1]}',if(end!=null)'End: ${end[1]}'].join(' · ');
     return 'Not specified';
   }
 
