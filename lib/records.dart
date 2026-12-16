@@ -53,8 +53,8 @@ class DeviceRecordsStore implements RecordsStore {
 final recordsStoreProvider = Provider<RecordsStore>((ref) => DeviceRecordsStore());
 
 class RecordsPage extends ConsumerStatefulWidget {
-  const RecordsPage({super.key, required this.kind,this.embedded=false});
-  final bool embedded;
+  const RecordsPage({super.key, required this.kind,this.embedded=false,this.workOnly=false,this.logOnly=false,this.includeWorkLog=false});
+  final bool embedded,workOnly,logOnly,includeWorkLog;
   final RecordKind kind;
   @override
   ConsumerState<RecordsPage> createState() => _RecordsPageState();
@@ -351,6 +351,10 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
       const SliverToBoxAdapter(child:SizedBox(height:20)),
     ]);
     final log=widget.embedded?scroll:RefreshIndicator(onRefresh:() async {await load(); if(income) await inboxSync.refresh();},child:scroll);
+    if(widget.logOnly)return log;
+    if(widget.workOnly)return Applications(embedded:true,
+      onProfile:()=>ref.read(selection.notifier).select(Section.profile),
+      calendar:loaded&&!loadFailed?Results(shifts:records,store:ref.read(recordsStoreProvider)):Text(error??'Loading schedule…'));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if(widget.embedded && shift) ...[
         Padding(padding:const EdgeInsets.all(16),child:Text('Work',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
@@ -373,6 +377,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         income ? tab : obligationFilter,(value)=>setState((){
           if(income){tab=value;}else{obligationFilter=value;}
         })),
+      if(widget.includeWorkLog) const RecordsPage(kind:RecordKind.shift,embedded:true,logOnly:true),
       if(widget.embedded) log else Expanded(child:shift ? PageView(
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
@@ -403,7 +408,7 @@ class _MoneyPageState extends State<MoneyPage> {
   Widget build(BuildContext context){
     final content=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
-      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
+      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true,includeWorkLog:true),
       const Divider(indent:16,endIndent:16),
       DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
@@ -430,16 +435,27 @@ class _MoneyPageState extends State<MoneyPage> {
   }
 }
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
-  Widget build(BuildContext context)=>SingleChildScrollView(
-    key:const PageStorageKey('home-scroll'),
-    physics:const AlwaysScrollableScrollPhysics(),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      const RecordsPage(kind:RecordKind.shift,embedded:true),
-      const Divider(indent:16,endIndent:16),
-      const MoneyPage(embedded:true),
-    ]),
+  State<HomePage> createState()=>_HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  static const tabs=['Work','Accounting'];
+  String selected=tabs.first;
+  @override
+  Widget build(BuildContext context)=>Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,
+    children:[
+      SectionTabs(tabs,selected,(value)=>setState(()=>selected=value)),
+      Expanded(child:SingleChildScrollView(
+        key:ValueKey(selected),
+        physics:const AlwaysScrollableScrollPhysics(),
+        child:selected=='Work'
+          ?const RecordsPage(kind:RecordKind.shift,embedded:true,workOnly:true)
+          :const MoneyPage(embedded:true),
+      )),
+    ],
   );
 }
