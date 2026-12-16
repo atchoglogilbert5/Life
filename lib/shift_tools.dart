@@ -74,9 +74,9 @@ class InboxSync extends ChangeNotifier {
     try {
       snapshot=await InboxSnapshot.fetch(false).timeout(const Duration(seconds:5));
       notifyListeners();
-      snapshot=await InboxSnapshot.fetch(true).timeout(const Duration(seconds:60));
+      snapshot=await InboxSnapshot.fetch(true).timeout(const Duration(seconds:110));
     } on TimeoutException {
-      failure='Inbox sync timed out. Retry when your connection is stable.';
+      failure='Inbox refresh timed out. Cached results are retained. Tap Retry to try again.';
     } catch(e) {
       failure=e is PlatformException ? e.message??e.code : 'Inbox sync unavailable.';
     } finally { loading=false; notifyListeners(); }
@@ -227,20 +227,6 @@ class _ResultsState extends State<Results> {
     return IconButton(tooltip:'Refresh schedule',onPressed:()=>inboxSync.refresh(),icon:const Icon(Icons.refresh));
   }
 
-  Widget scheduleErrorBox()=>Container(
-    width:double.infinity,
-    margin:const EdgeInsets.only(bottom:8),
-    padding:const EdgeInsets.all(10),
-    decoration:BoxDecoration(
-      border:Border.all(color:Theme.of(context).colorScheme.error.withValues(alpha:.5)),
-      borderRadius:BorderRadius.circular(9),
-    ),
-    child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      for(final message in scheduleErrors)
-        Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Text(message,style:TextStyle(color:Theme.of(context).colorScheme.error,fontSize:12))),
-    ]),
-  );
-
   Widget dot(Outcome o) => Container(width: 14, height: 14,
     decoration: BoxDecoration(color: o.color, shape: BoxShape.circle, border: Border.all(color: Colors.white54)));
 
@@ -320,7 +306,6 @@ class _ResultsState extends State<Results> {
     return DashboardSection('Schedule', action:scheduleRefreshButton(), child: marks == null
       ? Text(error??'')
       : Column(children: [
-        if(!inboxSync.loading && scheduleErrors.isNotEmpty) scheduleErrorBox(),
         Row(children: [
           IconButton(tooltip: 'Previous month',icon: const Icon(Icons.chevron_left),onPressed: () => setState(() => month = DateTime(month.year,month.month-1))),
           Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleMedium))),
@@ -406,7 +391,7 @@ class _ApplicationsState extends State<Applications> {
           final diagnostics = await mail.invokeListMethod('diagnostics') ?? [];
           if (!mounted) return;
           final saved = diagnostics.isNotEmpty ? diagnostics.first['message'] as String? : null;
-          if (saved != null && saved.isNotEmpty) error = saved;
+          error=saved?.trim().isNotEmpty==true?saved:null;
         }
         if(action=='test'){
           verified='Inbox and sending access verified.';
@@ -559,19 +544,20 @@ class _ApplicationsState extends State<Applications> {
         const SizedBox(height:8),
         Text("Sent this session: ${a['sessionSent']??0}"),
       ]),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(context,'details'),child:const Text('Details')),
-        if(issue.isNotEmpty) TextButton(onPressed:()=>Navigator.pop(context,'retry'),child:const Text('Retry')),
-        TextButton(onPressed:()=>Navigator.pop(context,'toggle'),child:Text(active?'Pause':'Resume')),
-        TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close')),
-      ],
+      actionsPadding:const EdgeInsets.fromLTRB(8,0,8,8),
+      actions:[Row(children:[
+        Expanded(child:IconButton(tooltip:'Details',onPressed:()=>Navigator.pop(context,'details'),icon:const Icon(Icons.info_outline))),
+        if(issue.isNotEmpty) Expanded(child:IconButton(tooltip:'Retry',onPressed:()=>Navigator.pop(context,'retry'),icon:const Icon(Icons.refresh))),
+        Expanded(child:IconButton(tooltip:active?'Pause':'Resume',onPressed:()=>Navigator.pop(context,'toggle'),icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline))),
+        Expanded(child:IconButton(tooltip:'Close',onPressed:()=>Navigator.pop(context),icon:const Icon(Icons.close))),
+      ])],
     ));
     if(!mounted)return;
     if(action=='details') await applicationDetails();
     if(action=='toggle') await run('toggle',{'email':email,'active':!active});
     if(action=='retry'){
-      await run('test',{'email':email});
       await inboxSync.refresh();
+      await run('list');
     }
   }
 
@@ -616,10 +602,7 @@ class _ApplicationsState extends State<Applications> {
         for(final a in linked) ...[accountSummary(a),const SizedBox(width:8)],
         crawlerSummary(),
       ])),
-      if(error!=null) errorMessage(error!),
-      for(final a in linked)
-        if((a['lastError'] as String?)?.trim().isNotEmpty==true)
-          errorMessage('${accountLabel(a['email'])}: ${a['lastError']}'),
+      if(error!=null) Align(alignment:Alignment.centerRight,child:IconButton(tooltip:'Gmail connection error',color:Theme.of(context).colorScheme.error,icon:const Icon(Icons.error_outline),onPressed:()=>showDialog<void>(context:context,builder:(context)=>AlertDialog(title:const Text('Gmail connection error'),content:SelectableText(error??''),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))])))),
     ]),
   );
 
