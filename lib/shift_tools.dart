@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'design.dart';
+import 'calendar_mail.dart';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,120 @@ Outcome automatic(String day, List<Map<String,String>> shifts) {
 Outcome calendarOutcome(String day, List<Map<String,String>> shifts, Map<String,String> marks) =>
     marks[day] == Outcome.uni.name ? Outcome.uni : automatic(day, shifts);
 
+class InboxSnapshot {
+  const InboxSnapshot(this.messages,this.errors,this.syncedAt,this.accounts);
+  final List<InboxMail> messages;
+  final List<String> errors;
+  final int syncedAt,accounts;
+  static const empty = InboxSnapshot([],[],0,0);
+  static Future<InboxSnapshot> fetch(bool sync) async {
+    final rows = await const MethodChannel('ops/calendar').invokeListMethod(sync?'sync':'cached') ?? [];
+    final messages = <InboxMail>[];
+    final errors = <String>[];
+    var syncedAt = 0;
+    for(final a in rows.whereType<Map>()){
+      final time=(a['syncedAt'] as num?)?.toInt()??0;
+      if(time>0 && (syncedAt==0||time<syncedAt)) syncedAt=time;
+      final error=a['error']?.toString()??'';
+      if(error.isNotEmpty) errors.add("${a['email']}: $error");
+      for(final row in (a['messages'] as List? ?? []).whereType<Map>()) {
+        messages.add(InboxMail.fromMap(row));
+      }
+    }
+    return InboxSnapshot(messages,errors,syncedAt,rows.length);
+  }
+}
+
+class InboxSync extends ChangeNotifier {
+  InboxSnapshot snapshot=InboxSnapshot.empty;
+  bool loading=false;
+  String? failure;
+  Future<void>? pending;
+  Future<void> refresh() => pending ??= _refresh().whenComplete(()=>pending=null);
+  Future<void> _refresh() async {
+    loading=true; failure=null; notifyListeners();
+    try {
+      snapshot=await InboxSnapshot.fetch(false);
+      notifyListeners();
+      snapshot=await InboxSnapshot.fetch(true);
+    } catch(e) {
+      failure=e is PlatformException ? e.message??e.code : 'Inbox sync unavailable.';
+    } finally { loading=false; notifyListeners(); }
+  }
+}
+
+final inboxSync=InboxSync();
+
+class SyncStatus extends StatelessWidget {
+  const SyncStatus({super.key,required this.sync});
+  final InboxSync sync;
+  @override
+  Widget build(BuildContext context) {
+    final snapshot=sync.snapshot;
+    final time=snapshot.syncedAt==0?null:DateTime.fromMillisecondsSinceEpoch(snapshot.syncedAt);
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[
+        Expanded(child:Text(sync.loading?'Checking Gmail inboxes…':time==null?'No successful inbox sync yet':'Last sync: ${MaterialLocalizations.of(context).formatShortDate(time)} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(time))}',style:const TextStyle(color:muted,fontSize:12))),
+        IconButton(tooltip:'Refresh inboxes',onPressed:sync.loading?null:()=>sync.refresh(),icon:const Icon(Icons.refresh)),
+      ]),
+      if(sync.loading) const LinearProgressIndicator(),
+      if(sync.failure!=null) Text(sync.failure!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+      for(final error in snapshot.errors) Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+      if(!sync.loading && snapshot.accounts==0 && sync.failure==null) const Text('Connect Gmail in Profile.',style:TextStyle(color:muted,fontSize:12)),
+      if(snapshot.accounts>0) Text('${snapshot.accounts} linked accounts · up to 300 recent messages each · last 90 days',style:const TextStyle(color:muted,fontSize:11)),
+    ]);
+  }
+}
+
+Widget mailDetails(InboxMail mail) => Padding(padding:const EdgeInsets.fromLTRB(12,0,12,16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+  SelectableText(mail.subject,style:const TextStyle(fontWeight:FontWeight.w600)),
+  const SizedBox(height:6),
+  SelectableText('${mail.sender} → ${mail.account}'),
+  Text(mail.received.toLocal().toString().substring(0,16),style:const TextStyle(color:muted,fontSize:12)),
+  const SizedBox(height:8),
+  SelectableText(mail.body),
+]));
+
+class ReceivableInbox extends StatefulWidget {
+  const ReceivableInbox({super.key});
+  @override
+  State<ReceivableInbox> createState()=>_ReceivableInboxState();
+}
+class _ReceivableInboxState extends State<ReceivableInbox> {
+  @override
+  void initState(){super.initState(); inboxSync.addListener(changed); WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted) inboxSync.refresh();});}
+  void changed(){if(mounted)setState((){});}
+  @override
+  void dispose(){inboxSync.removeListener(changed);super.dispose();}
+  @override
+  Widget build(BuildContext context){
+    final todos=paymentTodos(inboxSync.snapshot.messages);
+    return DashboardSection('Payment follow-ups',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[Metric('To review',todos.length.toString()),Metric('Companies',todos.map((t)=>t.mail.sender).toSet().length.toString())]),
+      const SizedBox(height:8),
+      SyncStatus(sync:inboxSync),
+      const SizedBox(height:8),
+      if(todos.isEmpty) const Text('No payment-related messages found in scanned inboxes.',style:TextStyle(color:muted)),
+      for(final todo in todos) ExpansionTile(
+        leading:const Icon(Icons.pending_actions,color:Color(0xffffd85c)),
+        title:Text(todo.mail.company.isEmpty?todo.mail.sender:todo.mail.company),
+        subtitle:Text(todo.action),
+        children:[mailDetails(todo.mail)],
+      ),
+      const Text('Suggested actions only. Confirm receipt against your bank account.',style:TextStyle(color:muted,fontSize:12)),
+    ]));
+  }
+}
+
+Outcome inboxOutcome(String day,List<Map<String,String>> shifts,Map<String,String> marks,List<ShiftMail> mail) {
+  final base=calendarOutcome(day,shifts,marks);
+  if(base==Outcome.uni||base==Outcome.sure)return base;
+  final matches=mail.where((m)=>m.day==day);
+  if(matches.any((m)=>m.outcome==MailOutcome.confirmed))return Outcome.sure;
+  if(base==Outcome.possible||matches.any((m)=>m.outcome==MailOutcome.possible))return Outcome.possible;
+  return Outcome.empty;
+}
+
 class Results extends StatefulWidget {
   const Results({super.key, required this.shifts,required this.store});
   final RecordsStore store;
@@ -51,7 +166,13 @@ class _ResultsState extends State<Results> {
   void initState() {
     super.initState();
     load();
+    inboxSync.addListener(changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {if(mounted) inboxSync.refresh();});
   }
+
+  void changed(){if(mounted)setState((){});}
+  @override
+  void dispose(){inboxSync.removeListener(changed);super.dispose();}
 
   Future<void> load() async {
     try {
@@ -67,15 +188,21 @@ class _ResultsState extends State<Results> {
     decoration: BoxDecoration(color: o.color, shape: BoxShape.circle, border: Border.all(color: Colors.white54)));
 
   Future<void> edit(String day) async {
-    final choice = await showModalBottomSheet<String>(context: context, builder: (context) =>
-      SafeArea(child: ListView(shrinkWrap: true, children: [
+    final matches=classifyMail(inboxSync.snapshot.messages).where((m)=>m.day==day).toList()..sort((a,b)=>b.mail.received.compareTo(a.mail.received));
+    final choice = await showModalBottomSheet<String>(context: context, isScrollControlled:true, builder: (context) =>
+      SafeArea(child: SizedBox(height:MediaQuery.sizeOf(context).height*0.78,child:ListView(children: [
         ListTile(title: Text(day), subtitle: Text(widget.shifts.where((s) => s['date']==day)
           .map((s) => "${s['name']} · ${s['status']}").join('\n'))),
+        if(matches.isEmpty) const ListTile(title:Text('No matching shift emails')),
+        for(final m in matches) ExpansionTile(
+          leading:dot(m.outcome==MailOutcome.confirmed?Outcome.sure:m.outcome==MailOutcome.possible?Outcome.possible:Outcome.empty),
+          title:Text(m.mail.company.isEmpty?m.mail.sender:m.mail.company),
+          subtitle:Text(m.outcome.name+' · '+m.mail.subject),children:[mailDetails(m.mail)]),
         ListTile(leading: dot(Outcome.uni), title: Text(Outcome.uni.label), selected: marks![day]==Outcome.uni.name,
             onTap: () => Navigator.pop(context,Outcome.uni.name)),
-        ListTile(title: Text('Automatic · ${automatic(day,widget.shifts).label}'),
+        ListTile(title: Text('Automatic · ${inboxOutcome(day,widget.shifts,{},matches).label}'),
           onTap: () => Navigator.pop(context,'auto')),
-      ])));
+      ]))));
     if (choice == null || !mounted) return;
     final next = {...marks!,day: choice};
     if (choice == 'auto') next.remove(day);
@@ -91,9 +218,11 @@ class _ResultsState extends State<Results> {
   Widget build(BuildContext context) {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
+    final mail=classifyMail(inboxSync.snapshot.messages);
     return DashboardSection('Results', child: marks == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
       : Column(children: [
+        SyncStatus(sync:inboxSync),
         Row(children: [
           IconButton(tooltip: 'Previous month',icon: const Icon(Icons.chevron_left),onPressed: () => setState(() => month = DateTime(month.year,month.month-1))),
           Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleMedium))),
@@ -109,7 +238,7 @@ class _ResultsState extends State<Results> {
             final n = i-offset+1;
             final date = DateTime(month.year,month.month,n);
             final day = date.toIso8601String().substring(0,10);
-            final o = calendarOutcome(day,widget.shifts,marks!);
+            final o = inboxOutcome(day,widget.shifts,marks!,mail);
             return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
               child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
                 borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Colors.white : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
@@ -117,7 +246,7 @@ class _ResultsState extends State<Results> {
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
         const SizedBox(height: 14),
-        const Text('Work statuses are calculated from shift records. Only university days can be marked manually.',style:TextStyle(color:muted,fontSize:12)),
+        const Text('Colors use work records and matching inbox emails. Green requires explicit confirmation; yellow is possible. Red means no match found, not proof of no work. Only university days are manual.',style:TextStyle(color:muted,fontSize:12)),
         const SizedBox(height: 8),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
           Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
