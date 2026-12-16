@@ -62,6 +62,8 @@ class _ProfilePageState extends State<ProfilePage> {
             ])),
         ])),
         if(profile==null) Padding(padding:const EdgeInsets.only(top:12),child:Text('Profile data is unavailable. The account must have a provisioned, signed-in profile.',style:TextStyle(color:mutedColor(context)))),
+        const SizedBox(height:16),
+        const AppearanceEntry(),
       ]),
     )));
   }
@@ -77,8 +79,6 @@ class _ProfilePageState extends State<ProfilePage> {
         ListTile(leading:const Icon(Icons.mail_outline),title:const Text('Connected Gmail Accounts'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const GmailSettingsPage())),
         const Divider(height:1,indent:16,endIndent:16),
         ListTile(leading:const Icon(Icons.backup_outlined),title:const Text('Backup'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const BackupSettingsPage())),
-        const Divider(height:1,indent:16,endIndent:16),
-        ListTile(leading:const Icon(Icons.palette_outlined),title:const Text('Appearance'),trailing:const Icon(Icons.chevron_right),onTap:()=>openTool(context,const AppearancePage())),
       ])),
     ],
   );
