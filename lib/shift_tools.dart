@@ -583,7 +583,6 @@ class _ApplicationsState extends State<Applications> {
 
   Future<void> accountStatusPopup(dynamic a) async {
     final String email=a['email'];
-    final active=a['active']==true;
     final issue=accountError(a);
     final action=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
       title:Text(accountLabel(email)),
@@ -626,7 +625,7 @@ class _ApplicationsState extends State<Applications> {
       }),
       actionsPadding:const EdgeInsets.fromLTRB(6,0,6,8),
       actions:[Row(children:[
-        for(final action in <String,String>{'details':'Details',if(issue.isNotEmpty)'retry':'Retry','toggle':active?'Pause':'Resume','close':'Close'}.entries)
+        for(final action in <String,String>{if(issue.isNotEmpty)'retry':'Retry','close':'Close'}.entries)
           Expanded(child:TextButton(
             style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:2),minimumSize:const Size(0,44),tapTargetSize:MaterialTapTargetSize.shrinkWrap),
             onPressed:()=>Navigator.pop(context,action.key),
@@ -635,8 +634,6 @@ class _ApplicationsState extends State<Applications> {
       ])],
     ));
     if(!mounted)return;
-    if(action=='details') await applicationDetails();
-    if(action=='toggle') await run('toggle',{'email':email,'active':!active});
     if(action=='retry'){
       if(retryingAccounts.contains(email))return;
       setState(()=>retryingAccounts.add(email));
