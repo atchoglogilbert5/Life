@@ -280,7 +280,7 @@ void main() {
     const activity=MethodChannel('ops/activity');
     var working=true;
     messenger.setMockMethodCallHandler(activity,(call) async => {
-      'accounts':{'atchoglogilbert5@gmail.com':{'sending':working?'Sending to demo@example.org — Example application':'','checkingInbox':false,'queued':working?2:1,'sent':working?1:2,'active':true,'error':''}},
+      'accounts':{'atchoglogilbert5@gmail.com':{'sending':working?'Sending application':'','currentApplication':working?{'company':'Demo Company','recipient':'demo@example.org','subject':'Example application','body':'Actual queued message'}:{},'recentApplications':working?[]:[{'company':'Demo Company','recipient':'demo@example.org','subject':'Example application','body':'Actual queued message','status':'Sent'}],'checkingInbox':false,'queued':working?2:1,'sent':working?1:2,'active':true,'error':''}},
       'crawler':{'configured':false,'running':false,'message':'Not configured. No jobs are being collected.'},
     });
     addTearDown(()=>messenger.setMockMethodCallHandler(activity,null));
@@ -295,7 +295,10 @@ void main() {
     await tester.tap(status);
     await tester.pump(const Duration(milliseconds:300));
     await tester.pump(const Duration(milliseconds:300));
-    expect(find.text('Sending to demo@example.org — Example application'),findsOneWidget);
+    expect(find.text('Sending application'),findsOneWidget);
+    expect(find.text('Demo Company'),findsOneWidget);
+    expect(find.text('demo@example.org'),findsOneWidget);
+    expect(find.text('Example application'),findsOneWidget);
     expect(find.text('Queued: 2'),findsOneWidget);
     expect(find.text('Sent this session: 1'),findsOneWidget);
     working=false;
@@ -304,6 +307,12 @@ void main() {
     expect(find.text('Enabled — idle'),findsOneWidget);
     expect(find.text('Queued: 1'),findsOneWidget);
     expect(find.text('Sent this session: 2'),findsOneWidget);
+    expect(find.text('Recently sent'),findsOneWidget);
+    expect(find.text('Demo Company'),findsOneWidget);
+    await tester.ensureVisible(find.text('Application message'));
+    await tester.tap(find.text('Application message'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actual queued message'),findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('AG5: Enabled · idle'),findsOneWidget);
