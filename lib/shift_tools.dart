@@ -311,8 +311,8 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.details=false,this.onProfile,this.calendar,this.onRefresh});
-  final bool settings,details;
+  const Applications({super.key,this.settings=false,this.details=false,this.embedded=false,this.onProfile,this.calendar,this.onRefresh});
+  final bool settings,details,embedded;
   final VoidCallback? onProfile;
   final Widget? calendar;
   final Future<void> Function()? onRefresh;
@@ -611,6 +611,7 @@ class _ApplicationsState extends State<Applications> {
   Widget build(BuildContext context) {
     if (!widget.settings) {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
+      if(widget.embedded) return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[overviewControls(linked),if(widget.calendar!=null)widget.calendar!]);
       return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
         if(!widget.details) ...[
           overviewControls(linked),
