@@ -58,6 +58,7 @@ class MainActivity : FlutterActivity() {
     private var selectedEmail: String? = null
 
     private fun failLogin(message: String = "Google could not connect. Check Google Play services and the Android OAuth registration.") {
+        Mail.recordConnectionError(applicationContext,message)
         pending?.error("oauth",message,null)
         pending = null
         selectedEmail = null
@@ -76,6 +77,7 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { reply.success(data) }
             } catch (e:Exception) {
                 val reason = if (e is IllegalArgumentException) e.message else "Google permission granted, but Ops could not save or verify the connection (${e.javaClass.simpleName})."
+                Mail.recordConnectionError(applicationContext,reason ?: "Gmail verification failed.")
                 runOnUiThread { reply.error("oauth",reason,null) }
             }
         }
@@ -170,7 +172,7 @@ class MainActivity : FlutterActivity() {
                     val message = when(e) {
                         is AuthenticationFailedException -> "Reconnect Gmail in Profile."
                         is IllegalArgumentException -> e.message
-                        else -> "Could not access mail. Check your connection and account settings."
+                        else -> "Mail operation failed (${e.javaClass.simpleName}). Check connection and account settings."
                     }
                     runOnUiThread { result.error("mail", message, null) }
                 }
@@ -200,6 +202,18 @@ private object Mail {
         val value = change(root)
         check(p.edit().putString("accounts", root.toString()).commit())
         value
+    }
+
+    fun recordConnectionError(c: Context, message: String?) {
+        try {
+            synchronized(lock) {
+                val editor = prefs(c).edit()
+                if (message == null) editor.remove("connectionError") else editor.putString("connectionError",message)
+                editor.commit()
+            }
+        } catch (_: Exception) {
+            // Do not suppress the original connection error if storage is unavailable.
+        }
     }
 
     private fun recordError(c: Context, email: String, message: String?) {
@@ -243,6 +257,7 @@ private object Mail {
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
         fun field(k: String) = (args[k] as? String).orEmpty().trim()
         val email = field("email").lowercase()
+        if (method == "diagnostics") return listOf(mapOf("message" to synchronized(lock) { prefs(c).getString("connectionError","").orEmpty() }))
         try {
         if (method in listOf("oauth","test","inbox")) {
             val secret = if (method == "oauth") {
@@ -295,6 +310,7 @@ private object Mail {
                     linked.remove("lastError")
                     linked.remove("lastErrorAt")
                     root.put(email,linked.put("oauth",true).put("active",false)) // Only saved after both IMAP and SMTP authenticate.
+                    recordConnectionError(c,null)
                 }
                 "test" -> { account?.remove("lastError"); account?.remove("lastErrorAt") }
                 "remove" -> root.remove(email)
