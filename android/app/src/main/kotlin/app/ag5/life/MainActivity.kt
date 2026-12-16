@@ -202,6 +202,19 @@ private object Mail {
         value
     }
 
+    private fun recordError(c: Context, email: String, message: String?) {
+        transaction(c) { root ->
+            val account = root.optJSONObject(email) ?: return@transaction
+            if (message == null) {
+                account.remove("lastError")
+                account.remove("lastErrorAt")
+            } else {
+                account.put("lastError",message)
+                account.put("lastErrorAt",System.currentTimeMillis())
+            }
+        }
+    }
+
     private fun session() = Session.getInstance(Properties().apply {
         for (protocol in listOf("imaps", "smtps")) {
             setProperty("mail.$protocol.auth.mechanisms","XOAUTH2")
@@ -230,6 +243,7 @@ private object Mail {
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
         fun field(k: String) = (args[k] as? String).orEmpty().trim()
         val email = field("email").lowercase()
+        try {
         if (method in listOf("oauth","test","inbox")) {
             val secret = if (method == "oauth") {
                 requireNotNull(authorizedToken?.takeIf { it.isNotBlank() }) { "Reconnect Google." }
@@ -244,6 +258,7 @@ private object Mail {
                     val folder = store.getFolder("INBOX")
                     folder.open(Folder.READ_ONLY)
                     val n = folder.messageCount
+                    recordError(c,email,null)
                     return (n downTo maxOf(1,n-14)).map { i ->
                         val m = folder.getMessage(i)
                         mapOf("from" to m.from?.firstOrNull().toString(), "subject" to m.subject.orEmpty(),
@@ -259,6 +274,10 @@ private object Mail {
                 throw IllegalArgumentException("$stage failed (${e.javaClass.simpleName}). Check network access and try again.")
             }
         }
+        } catch (e:Exception) {
+            if (email.isNotBlank()) recordError(c,email,if(e is IllegalArgumentException) e.message ?: "Gmail access failed." else "Gmail access failed (${e.javaClass.simpleName}).")
+            throw e
+        }
         val state = transaction(c) { root ->
             // Preserve queued applications when migrating older logins to OAuth.
             root.keys().forEach { key ->
@@ -273,8 +292,11 @@ private object Mail {
                 "oauth" -> {
                     val linked = account ?: JSONObject().put("active",false).put("jobs",JSONObject())
                     linked.remove("secret")
+                    linked.remove("lastError")
+                    linked.remove("lastErrorAt")
                     root.put(email,linked.put("oauth",true).put("active",false)) // Only saved after both IMAP and SMTP authenticate.
                 }
+                "test" -> { account?.remove("lastError"); account?.remove("lastErrorAt") }
                 "remove" -> root.remove(email)
                 "toggle" -> account!!.put("active",args["active"] as Boolean)
                 "cancel" -> {
@@ -300,6 +322,7 @@ private object Mail {
                 val a = root.getJSONObject(address)
                 val jobs = a.getJSONObject("jobs")
                 mapOf("email" to address,"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
+                    "lastError" to a.optString("lastError"),"lastErrorAt" to a.optLong("lastErrorAt"),
                     "jobs" to jobs.keys().asSequence().map { id ->
                         val j = jobs.getJSONObject(id)
                         mapOf("id" to id,"to" to j.getString("to"),"subject" to j.getString("subject"),
@@ -328,11 +351,15 @@ private object Mail {
             val jobs = a.getJSONObject("jobs")
             val pending = jobs.keys().asSequence().filter { jobs.getJSONObject(it).getString("status")=="Queued" }.toList()
             if (pending.isEmpty()) continue
+            var stage = "Google authorization"
             try {
                 val secret = tokenFor(c,email)
+                stage = "SMTP connection"
                 val session = session()
                 session.getTransport("smtps").use { smtp ->
                     smtp.connect("smtp.gmail.com",465,email,secret)
+                    recordError(c,email,null)
+                    stage = "Sending"
                     for (id in pending) {
                         val job = jobs.getJSONObject(id)
                         val message = MimeMessage(session).apply {
@@ -355,11 +382,16 @@ private object Mail {
                         val status = try {
                             smtp.sendMessage(message,message.allRecipients)
                             "Sent"
-                        } catch (_: Exception) { "Uncertain · check Gmail Sent" }
+                        } catch (e: Exception) {
+                            recordError(c,email,"SMTP delivery uncertain (${e.javaClass.simpleName}). Check Gmail Sent before retrying.")
+                            "Uncertain · check Gmail Sent"
+                        }
                         transaction(c) { it.optJSONObject(email)?.getJSONObject("jobs")?.optJSONObject(id)?.put("status",status) }
                     }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                val detail = if(stage == "Google authorization") googleFailure(e) else "$stage failed (${e.javaClass.simpleName}). Check connection and retry."
+                recordError(c,email,detail)
                 // Connection failed before claiming. Periodic work retries queued items.
             }
         }
