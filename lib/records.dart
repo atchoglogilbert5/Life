@@ -404,13 +404,21 @@ class MoneyPage extends StatefulWidget {
 class _MoneyPageState extends State<MoneyPage> {
   final receivable=GlobalKey<_RecordsPageState>();
   final payable=GlobalKey<_RecordsPageState>();
+  final workLog=GlobalKey<_RecordsPageState>();
+  final bank=GlobalKey();
   @override
   Widget build(BuildContext context){
     final content=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if(!widget.embedded)Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
-      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true,includeWorkLog:true),
+      Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:2),child:Row(children:[
+        for(final entry in <String,GlobalKey>{'Work Log':workLog,'AR':receivable,'Bank':bank,'AP':payable}.entries)
+          Expanded(child:TextButton(style:TextButton.styleFrom(padding:EdgeInsets.zero,minimumSize:const Size(0,34),textStyle:const TextStyle(fontSize:12)),onPressed:(){final target=entry.value.currentContext;if(target!=null)Scrollable.ensureVisible(target,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);},child:Text(entry.key))),
+      ])),
+      RecordsPage(key:workLog,kind:RecordKind.shift,embedded:true,logOnly:true),
       const Divider(indent:16,endIndent:16),
-      DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
+      const Divider(indent:16,endIndent:16),
+      KeyedSubtree(key:bank,child:DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           Expanded(child:Text('Account',style:TextStyle(color:mutedColor(context),fontSize:12))),
           SizedBox(width:90,child:Text('Balance',textAlign:TextAlign.end,style:TextStyle(color:mutedColor(context),fontSize:12))),
@@ -424,7 +432,7 @@ class _MoneyPageState extends State<MoneyPage> {
         ]),
         const SizedBox(height:12),
         Text('Coming soon',style:TextStyle(color:mutedColor(context),fontSize:12)),
-      ])),
+      ]))),
       const Divider(indent:16,endIndent:16),
       RecordsPage(key:payable,kind:RecordKind.obligation,embedded:true),
     ]);
@@ -448,6 +456,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context)=>Column(
     crossAxisAlignment:CrossAxisAlignment.stretch,
     children:[
+      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Home',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,fontSize:23,letterSpacing:-.8))),
       SectionTabs(tabs,selected,(value)=>setState(()=>selected=value)),
       Expanded(child:SingleChildScrollView(
         key:ValueKey(selected),
