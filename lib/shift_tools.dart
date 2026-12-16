@@ -132,7 +132,6 @@ class _ReceivableInboxState extends State<ReceivableInbox> {
     return DashboardSection('Payment follow-ups',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[Metric('To review',todos.length.toString()),Metric('Companies',todos.map((t)=>t.mail.sender).toSet().length.toString())]),
       const SizedBox(height:8),
-      SyncStatus(sync:inboxSync),
       const SizedBox(height:8),
       if(todos.isEmpty) Text('No payment-related messages found in scanned inboxes.',style:TextStyle(color:mutedColor(context))),
       for(final todo in todos) ExpansionTile(
