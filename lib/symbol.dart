@@ -17,13 +17,17 @@ class LifeSymbol extends CustomPainter {
     switch (index) {
       case 0:
         path
-          ..addRRect(RRect.fromLTRBR(3, 5, 21, 21, const Radius.circular(3)))
-          ..moveTo(3, 10)
-          ..lineTo(21, 10)
-          ..moveTo(8, 3)
-          ..lineTo(8, 7)
-          ..moveTo(16, 3)
-          ..lineTo(16, 7);
+          ..moveTo(2.5, 11)
+          ..lineTo(12, 3)
+          ..lineTo(21.5, 11)
+          ..moveTo(5, 9)
+          ..lineTo(5, 21)
+          ..lineTo(10, 21)
+          ..lineTo(10, 14)
+          ..lineTo(14, 14)
+          ..lineTo(14, 21)
+          ..lineTo(19, 21)
+          ..lineTo(19, 9);
       case 1:
         path
           ..moveTo(3, 8)
