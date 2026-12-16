@@ -9,6 +9,7 @@ import 'profile.dart';
 
 enum Section {
   shifts('Home'),
+  money('Accounting'),
   profile('Settings');
 
   const Section(this.label);
@@ -98,10 +99,17 @@ class Shell extends ConsumerWidget {
         body:SafeArea(child:PopScope(
           canPop:current==Section.shifts,
           onPopInvokedWithResult:(didPop,_) {
-            if(!didPop && current==Section.profile)ref.read(selection.notifier).select(Section.shifts);
+            if(!didPop && current!=Section.shifts)ref.read(selection.notifier).select(Section.shifts);
           },
           child:Stack(children:[
             Offstage(offstage:current!=Section.shifts,child:const HomePage(key:ValueKey(Section.shifts))),
+            if(current==Section.money)Column(key:const ValueKey(Section.money),crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              Row(children:[
+                IconButton(key:const ValueKey('nav-shifts'),tooltip:'Back to Home',onPressed:()=>ref.read(selection.notifier).select(Section.shifts),icon:const Icon(Icons.arrow_back)),
+                Expanded(child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,fontSize:23,letterSpacing:-.8))),
+              ]),
+              const Expanded(child:MoneyPage()),
+            ]),
             if(current==Section.profile)Column(key:const ValueKey(Section.profile),children:[
               Row(children:[
                 IconButton(key:const ValueKey('nav-shifts'),tooltip:'Back to Home',onPressed:()=>ref.read(selection.notifier).select(Section.shifts),icon:const Icon(Icons.arrow_back)),
