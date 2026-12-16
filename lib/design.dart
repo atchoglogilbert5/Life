@@ -59,3 +59,24 @@ class Caption extends StatelessWidget {
   @override
   Widget build(BuildContext context)=>Text(title.toUpperCase(),style:const TextStyle(fontSize:11,fontWeight:FontWeight.w600,color:muted,letterSpacing:1.1));
 }
+
+class DashboardSection extends StatelessWidget {
+  const DashboardSection(this.title, {super.key, required this.child, this.action});
+  final String title;
+  final Widget child;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+    padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: edge)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(height: 48, child: Row(children: [
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
+        if (action != null) action!,
+      ])),
+      child,
+    ]),
+  );
+}

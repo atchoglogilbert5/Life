@@ -23,13 +23,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['All','Applications','Results','Availability']) {
+    for (final label in ['Applications','Results','Availability','Work log']) {
       expect(find.text(label), findsOneWidget);
     }
-    await tester.tap(find.text('Availability'));
-    await tester.pumpAndSettle();
+    expect(find.text('All'), findsNothing);
     expect(find.text('Add date range'), findsOneWidget);
-    await tester.tap(find.text('All'));
+    expect(find.text('Paid hours'), findsOneWidget);
+    await tester.ensureVisible(find.text('Add shift'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add shift'));
     await tester.pumpAndSettle();

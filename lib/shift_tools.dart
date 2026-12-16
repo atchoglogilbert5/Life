@@ -86,18 +86,18 @@ class _ResultsState extends State<Results> {
   Widget build(BuildContext context) {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
-    return Scaffold(body: marks == null
+    return DashboardSection('Results', child: marks == null
       ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
-      : ListView(padding: const EdgeInsets.all(16),children: [
+      : Column(children: [
         Row(children: [
           IconButton(tooltip: 'Previous month',icon: const Icon(Icons.chevron_left),onPressed: () => setState(() => month = DateTime(month.year,month.month-1))),
-          Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleLarge))),
+          Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleMedium))),
           IconButton(tooltip: 'Next month',icon: const Icon(Icons.chevron_right),onPressed: () => setState(() => month = DateTime(month.year,month.month+1))),
         ]),
         Row(children: [for (final d in 'MTWTFSS'.split('')) Expanded(child: Center(child: Text(d)))]),
         const SizedBox(height: 12),
-        GridView.builder(shrinkWrap: true,physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7,mainAxisSpacing: 5,crossAxisSpacing: 5,mainAxisExtent: 48),
+        GridView.builder(primary:false, padding:EdgeInsets.zero, shrinkWrap: true,physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7,mainAxisSpacing: 5,crossAxisSpacing: 5,mainAxisExtent: 38),
           itemCount: offset + DateTime(month.year,month.month+1,0).day,
           itemBuilder: (_,i) {
             if (i < offset) return const SizedBox();
@@ -106,23 +106,22 @@ class _ResultsState extends State<Results> {
             final day = date.toIso8601String().substring(0,10);
             final o = marks!.containsKey(day) ? Outcome.values.byName(marks![day]!) : automatic(day,widget.shifts);
             return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
-              child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o.color,
-                borderRadius: BorderRadius.circular(10),border: Border.all(color: Colors.white54)),
-                child: Text('$n',style: TextStyle(color: o==Outcome.uni ? Colors.white : Colors.black,
+              child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
+                borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Colors.white : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
+                child: Text('$n',style: TextStyle(color: o==Outcome.uni ? Colors.white : o.color,
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
-        const SizedBox(height: 24),
-        Wrap(spacing: 18,runSpacing: 12,children: [for (final o in Outcome.values)
-          Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text('  ${o.label}')])]),
-        const SizedBox(height: 18),
-        const Text('Tap a date to change its result. Completed shifts count as sure and planned shifts as possible.'),
+        const SizedBox(height: 14),
+        Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
+          Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
+
       ]));
   }
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false});
-  final bool settings;
+  const Applications({super.key,this.settings=false,this.preview=false});
+  final bool settings,preview;
   @override
   State<Applications> createState() => _ApplicationsState();
 }
@@ -223,8 +222,33 @@ class _ApplicationsState extends State<Applications> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: widget.settings ? AppBar(title: const Text('Gmail accounts')) : null,
+  Widget build(BuildContext context) {
+    if (widget.preview) {
+      final jobs = accounts.expand((a) => a['jobs'] as List);
+      final active = accounts.where((a) => a['active']==true).length;
+      return DashboardSection('Applications',
+        action: TextButton(onPressed: busy ? null : () async {
+          await openTool(context, Applications(settings: accounts.isEmpty));
+          await run('list');
+        }, child: Text(accounts.isEmpty ? 'Connect Gmail' : 'Manage')),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,children:[
+          Row(spacing:10,children:[
+            Metric('Active', '$active/${accounts.length}'),
+            Metric('Queued', jobs.where((j)=>j['status']=='Queued').length.toString()),
+            Metric('Sent', jobs.where((j)=>j['status']=='Sent').length.toString()),
+          ]),
+          if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+          for(final a in accounts) SwitchListTile(
+            contentPadding:EdgeInsets.zero,
+            title:Text(a['email'],overflow:TextOverflow.ellipsis),
+            subtitle:Text(a['active'] ? 'Sending enabled' : 'Paused'),
+            value:a['active'],onChanged:busy ? null : (v)=>run('toggle',{'email':a['email'],'active':v})),
+          for(final j in jobs.where((j)=>j['status']!='Sent').take(3))
+            ListTile(contentPadding:EdgeInsets.zero,title:Text(j['subject']),subtitle:Text(j['status'])),
+        ]));
+    }
+    return Scaffold(
+    appBar: AppBar(title: Text(widget.settings ? 'Gmail accounts' : 'Applications')),
     body: ListView(padding: const EdgeInsets.all(16),children: [
       if(widget.settings) const Caption('Google access'),
       if(widget.settings) const SizedBox(height:10),
@@ -244,4 +268,5 @@ class _ApplicationsState extends State<Applications> {
       if (error!=null) Text(error!,style: TextStyle(color:Theme.of(context).colorScheme.error)),
       for (final a in accounts) account(a),
     ]));
+  }
 }

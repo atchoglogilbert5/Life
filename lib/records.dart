@@ -239,33 +239,29 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
-        if (shift) IconButton(tooltip: 'Settings', onPressed: () => openTool(context, const Applications(settings: true)), icon: const Icon(Icons.settings_outlined)),
-        if (!shift || tab=='All') IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
+        
+        IconButton.filled(tooltip: 'Add record', onPressed: loaded && !saving && !loadFailed ? () => edit() : null, icon: const Icon(Icons.add)),
       ])),
-      SectionTabs(shift ? const ['All','Applications','Results','Availability'] :
+      if (!shift) SectionTabs(
         income ? const ['All','Outstanding','Received'] : const ['All','Payments','Legal & Compliance'],
-        shift || income ? tab : obligationFilter,(value)=>setState((){
-          if(shift || income){tab=value;}else{obligationFilter=value;}
+        income ? tab : obligationFilter,(value)=>setState((){
+          if(income){tab=value;}else{obligationFilter=value;}
         })),
-      if(shift && tab!='All') Expanded(child:switch(tab){
-        'Applications'=>const Applications(),
-        'Results'=>loaded && !loadFailed ? Results(shifts:records) : Center(child:Text(error??'Loading shifts…')),
-        _=>const AvailabilityPage(),
-      }) else ...[
-      if(shift) Container(
-        padding:const EdgeInsets.fromLTRB(16,6,16,18),margin:const EdgeInsets.symmetric(horizontal:16),
-        decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16),border:Border.all(color:edge)),
-        child:Column(children:[
-          Row(children:[const Expanded(child:Caption('Completed shifts')),
-            TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
-            if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
-          const Divider(height:18,color:edge),
-          Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')]),
+      Expanded(child: CustomScrollView(slivers:[
+        if(shift) SliverToBoxAdapter(child:Column(children:[
+          const Applications(preview:true),
+          if(loaded && !loadFailed) Results(shifts:records),
+          const AvailabilityPage(),
+          DashboardSection('Work log',
+            action:Row(mainAxisSize:MainAxisSize.min,children:[
+              TextButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today_outlined,size:15),label:Text(filterDate??'All dates')),
+              if(filterDate!=null) IconButton(onPressed:()=>setState(()=>filterDate=null),icon:const Icon(Icons.clear,size:16))]),
+            child:Row(spacing:10,children:[Metric('Paid hours',(total/60).toStringAsFixed(2)),Metric('Gross pay','€${gross.toStringAsFixed(2)}'),Metric('Payment due','$unpaid')])),
         ])),
-      if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
-      if (loadFailed) Expanded(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
-      else if (!loaded) const Expanded(child: Center(child: CircularProgressIndicator()))
-      else if (visible.isEmpty) Expanded(child:Center(child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      if (error != null) SliverToBoxAdapter(child:Padding(padding: const EdgeInsets.all(16), child: Text(error!))),
+      if (loadFailed) SliverToBoxAdapter(child: Center(child: TextButton(onPressed: load, child: const Text('Retry loading records'))))
+      else if (!loaded) const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()))
+      else if (visible.isEmpty) SliverToBoxAdapter(child:Padding(padding:EdgeInsets.symmetric(vertical:shift?12:64),child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
         Icon(shift?Icons.event_available_outlined:Icons.receipt_long_outlined,size:36,color:muted),
         const SizedBox(height:14),
         Text(shift?'No shifts scheduled':income?'No receivables':'No payables',style:const TextStyle(fontSize:17,fontWeight:FontWeight.w600)),
@@ -274,7 +270,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         const SizedBox(height:16),
         OutlinedButton.icon(onPressed:saving?null:()=>edit(),icon:const Icon(Icons.add,size:18),label:Text(shift?'Add shift':income?'Add receivable':'Add payable')),
       ]))))
-      else Expanded(child: ListView.builder(itemCount: visible.length, itemBuilder: (context, i) {
+      else SliverList.builder(itemCount: visible.length, itemBuilder: (context, i) {
         final index = visible[i].key;
         final r = visible[i].value;
         return Card(color:panel,margin:const EdgeInsets.fromLTRB(16,10,16,0),child:ListTile(
@@ -283,8 +279,9 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
           onTap: saving ? null : () => edit(index),
           trailing: IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: saving ? null : () => remove(index)),
         ));
-      })),
-      ],
+      }),
+      const SliverToBoxAdapter(child:SizedBox(height:20)),
+      ])),
     ]);
   }
 }

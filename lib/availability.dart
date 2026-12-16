@@ -112,25 +112,34 @@ class _AvailabilityPageState extends ConsumerState<AvailabilityPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.transparent,
-    appBar: null,
-    body: SafeArea(child: Column(children: [
-      if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
-      if (!loaded) Expanded(child: Center(child: error == null ? const CircularProgressIndicator() : TextButton(onPressed: load, child: const Text('Retry'))))
-      else ...[
-        FilledButton.icon(onPressed: saving ? null : () => edit(),icon:const Icon(Icons.add), label: const Text('Add date range')),
-        if (entries.isEmpty) const Expanded(child: Center(child: Text('No availability or blockers set.')))
-        else Expanded(child: ListView.builder(itemCount: entries.length, itemBuilder: (context, i) {
-          final e = entries[i];
-          return ListTile(
-            title: Text([e['kind'], e['label']].where((s) => s != null && s.toString().isNotEmpty).join(' · ')),
-            subtitle: Text("${e['from']} – ${e['to']}\n${(e['days'] as List).join(', ')} · ${e['start']}–${e['end']} · ${e['urgency']}"),
-            onTap: saving ? null : () => edit(i),
-            trailing: IconButton(onPressed: saving ? null : () => remove(i), icon: const Icon(Icons.delete_outline), tooltip: 'Delete'),
-          );
-        })),
-      ],
-    ])),
+  Widget build(BuildContext context) {
+    final today = date(DateTime.now());
+    final ordered = entries.asMap().entries.toList()..sort((a,b) {
+      final oldA = a.value['to'].toString().compareTo(today)<0;
+      final oldB = b.value['to'].toString().compareTo(today)<0;
+      if(oldA!=oldB) return oldA ? 1 : -1;
+      return a.value['from'].toString().compareTo(b.value['from'].toString());
+    });
+    final upcoming = ordered.where((item)=>item.value['to'].toString().compareTo(today)>=0);
+    return DashboardSection('Availability',
+      action: TextButton(onPressed: !loaded || saving ? null : ()=>edit(), child:const Text('Add date range')),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if(error!=null) Text(error!),
+        if(!loaded && error!=null) TextButton(onPressed:load,child:const Text('Retry')),
+        if(loaded && upcoming.isEmpty) const Text('No upcoming availability or blockers.',style:TextStyle(color:muted,fontSize:13)),
+        for(final item in (expanded ? ordered : upcoming.take(3))) entry(item.key,item.value),
+        if(ordered.length>upcoming.take(3).length)
+          TextButton(onPressed:()=>setState(()=>expanded=!expanded),child:Text(expanded?'Show upcoming':'All date ranges (${ordered.length})')),
+      ]));
+  }
+
+  bool expanded = false;
+
+  Widget entry(int index, Map<String,dynamic> e) => ListTile(
+    contentPadding:EdgeInsets.zero,
+    title: Text([e['kind'], e['label']].where((s) => s != null && s.toString().isNotEmpty).join(' · ')),
+    subtitle: Text("${e['from']} – ${e['to']}\n${(e['days'] as List).join(', ')} · ${e['start']}–${e['end']} · ${e['urgency']}"),
+    onTap: saving ? null : () => edit(index),
+    trailing: IconButton(onPressed: saving ? null : () => remove(index), icon: const Icon(Icons.delete_outline), tooltip: 'Delete'),
   );
 }

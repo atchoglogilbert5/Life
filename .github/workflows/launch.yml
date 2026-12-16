@@ -49,9 +49,9 @@ jobs:
             sleep 2
             adb shell am start -n app.ag5.life/.MainActivity
             sleep 2
-            adb shell input tap 939 2140
+            adb shell input swipe 500 1740 500 400 450
             sleep 2
-            adb exec-out screencap -p > profile.png
+            adb exec-out screencap -p > worklog.png
       - uses: actions/upload-artifact@v4
         with:
           name: screens-${{ matrix.api }}
