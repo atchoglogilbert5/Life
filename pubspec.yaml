@@ -1,7 +1,7 @@
 name: life
 description: Ops personal operations
 publish_to: none
-version: 0.1.40+43
+version: 0.1.41+44
 environment:
   sdk: ^3.14.3
 dependencies:
