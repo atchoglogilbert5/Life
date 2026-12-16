@@ -21,12 +21,14 @@ class MemoryRecordsStore implements RecordsStore {
 
 void main() {
   const mail = MethodChannel('ops/mail');
+  const calendar = MethodChannel('ops/calendar');
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   setUp(() {
     messenger.setMockMethodCallHandler(mail, (call) async => []);
+    messenger.setMockMethodCallHandler(calendar, (call) async => []);
   });
-  tearDown(() => messenger.setMockMethodCallHandler(mail, null));
+  tearDown(() {messenger.setMockMethodCallHandler(mail, null); messenger.setMockMethodCallHandler(calendar,null);});
 
   testWidgets('Profile shows failed authorization and checks both services without sending', (tester) async {
     final calls = <String>[];
@@ -36,8 +38,6 @@ void main() {
       return [{'email':'demo@example.org','active':false,'oauth':true,'jobs':[]}];
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Applications'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open Profile'));
     await tester.pumpAndSettle();
@@ -62,8 +62,6 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Connect Gmail'), findsNothing);
-    await tester.tap(find.text('Applications'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Open Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect Gmail'));
@@ -84,8 +82,6 @@ void main() {
         'lastError':'SMTP failed (MessagingException)','jobs':[]}];
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Applications'));
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('AG4: SMTP failed (MessagingException)'), findsOneWidget);
@@ -120,7 +116,7 @@ void main() {
 
   testWidgets('Applications shows one Sent count per Gmail and crawler placeholder', (tester) async {
     messenger.setMockMethodCallHandler(mail, (call) async => [
-      {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'jobs':[
+      {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'sessionSent':1,'sessionStartedAt':1,'jobs':[
         {'id':'1','to':'a@example.org','subject':'A','status':'Sent'},
         {'id':'2','to':'b@example.org','subject':'B','status':'Queued'}]},
       {'email':'atchoglogilbert5@gmail.com','active':false,'oauth':true,'jobs':[]},
@@ -128,17 +124,15 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Results'), findsOneWidget);
-    await tester.tap(find.text('Applications'));
-    await tester.pumpAndSettle();
     expect(find.text('AG4'), findsOneWidget);
     expect(find.text('AG5'), findsOneWidget);
     expect(find.text('Sent'), findsOneWidget);
-    expect(find.text('Queued'), findsNothing);
+    expect(find.text('Queued'), findsOneWidget);
     expect(find.text('Review'), findsNothing);
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert4@gmail.com'))).data, '1');
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
     expect(find.text('Indeed Crawler'), findsOneWidget);
-    expect(find.text('Calendar'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Work Log'), findsOneWidget);
   });
 
@@ -148,17 +142,16 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life()));
     await tester.pumpAndSettle();
-    for (final label in ['Calendar','Applications','Work Log']) {
+    for (final label in ['Overview','Work Log']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Results'), findsOneWidget);
-    expect(find.text('Gmail accounts'), findsNothing);
+    expect(find.text('Gmail accounts'), findsOneWidget);
     expect(find.text('Paid hours'), findsNothing);
-    for (final name in ['Applications','Work Log']) {
+    for (final name in ['Work Log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
       await tester.pumpAndSettle();
       final PageController? pager = tester.widget<PageView>(find.byType(PageView)).controller;
-      expect(pager!.page,['Calendar','Applications','Work Log'].indexOf(name).toDouble());
+      expect(pager!.page,['Overview','Work Log'].indexOf(name).toDouble());
     }
     expect(find.text('Paid hours'), findsOneWidget);
     expect(find.text('Availability'), findsNothing);
@@ -168,7 +161,7 @@ void main() {
     expect(find.text('Save'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Applications'));
+    await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
     expect(find.text('Indeed Crawler'), findsOneWidget);
     expect(find.text('Coming soon'), findsOneWidget);
@@ -214,9 +207,15 @@ void main() {
         if (section == Section.profile) {
           expect(find.text('Gmail connections'), findsOneWidget);
           expect(find.text('Connect Gmail'), findsOneWidget);
+          expect(find.byKey(const ValueKey('personal-profile-card')), findsOneWidget);
+          expect(find.text('Country'), findsNothing);
+          await tester.tap(find.byKey(const ValueKey('personal-profile-card')));
+          await tester.pumpAndSettle();
           for (final label in ['Full name', 'Country', 'Age', 'Place of birth', 'Highest education']) {
             expect(find.text(label), findsOneWidget);
           }
+          await tester.pageBack();
+          await tester.pumpAndSettle();
           expect(find.text('Edit'), findsNothing);
           expect(find.text('Save'), findsNothing);
         }
