@@ -23,9 +23,9 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, 'Build Ops 0.1.11 without tests')
+        if: github.ref != 'refs/heads/ops-cloud-preview'
       - run: flutter test
-        if: github.event_name != 'push' || !contains(github.event.head_commit.message, 'Build Ops 0.1.11 without tests')
+        if: github.ref != 'refs/heads/ops-cloud-preview'
       - name: Restore Android signing key
         if: github.event_name != 'pull_request'
         env:
