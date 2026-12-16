@@ -219,10 +219,9 @@ class _ResultsState extends State<Results> {
     final first = DateTime(month.year,month.month);
     final offset = first.weekday-1;
     final mail=classifyMail(inboxSync.snapshot.messages);
-    return DashboardSection('Results', child: marks == null
-      ? Center(child: error == null ? const CircularProgressIndicator() : Text(error!))
+    return DashboardSection('Schedule', child: marks == null
+      ? Text(error??'')
       : Column(children: [
-        SyncStatus(sync:inboxSync),
         Row(children: [
           IconButton(tooltip: 'Previous month',icon: const Icon(Icons.chevron_left),onPressed: () => setState(() => month = DateTime(month.year,month.month-1))),
           Expanded(child: Center(child: Text(MaterialLocalizations.of(context).formatMonthYear(first),style: Theme.of(context).textTheme.titleMedium))),
@@ -256,8 +255,8 @@ class _ResultsState extends State<Results> {
 }
 
 class Applications extends StatefulWidget {
-  const Applications({super.key,this.settings=false,this.onProfile,this.calendar,this.onRefresh});
-  final bool settings;
+  const Applications({super.key,this.settings=false,this.details=false,this.onProfile,this.calendar,this.onRefresh});
+  final bool settings,details;
   final VoidCallback? onProfile;
   final Widget? calendar;
   final Future<void> Function()? onRefresh;
@@ -278,7 +277,7 @@ class _ApplicationsState extends State<Applications> {
     super.initState();
     run('list');
     timer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (!busy && accounts.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) run('list');
+      if (!busy && ModalRoute.of(context)?.isCurrent == true) run('list');
     });
   }
 
@@ -363,6 +362,7 @@ class _ApplicationsState extends State<Applications> {
     final action = await showModalBottomSheet<String>(context: context,
       builder: (context) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(title: Text(email), subtitle: Text(sendingStatus(a))),
+        ListTile(title:const Text('Sent since last start'),trailing:Text((a['sessionSent']??0).toString())),
         if (accountError(a).isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal:16),child:errorMessage(accountError(a))),
         ListTile(leading: Icon(active ? Icons.pause : Icons.play_arrow),
           title: Text(active ? 'Pause sending' : 'Resume sending'),
@@ -433,45 +433,79 @@ class _ApplicationsState extends State<Applications> {
       ]));
   }
 
+  Future<void> applicationDetails() async {
+    await openTool(context,Scaffold(appBar:AppBar(title:const Text('Gmail applications')),
+      body:Applications(details:true,onProfile:widget.onProfile)));
+    if(mounted) await run('list');
+  }
+
+  Widget accountSummary(dynamic a) => Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
+    Expanded(child:Text(accountLabel(a['email']),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600))),
+    Container(width:8,height:8,decoration:BoxDecoration(color:statusColor(a),shape:BoxShape.circle)),
+    const SizedBox(width:8),
+    Text(sendingStatus(a),style:TextStyle(color:statusColor(a),fontSize:13)),
+  ]));
+
   @override
   Widget build(BuildContext context) {
     if (!widget.settings) {
       final linked = accounts.where((a)=>a['oauth']==true).toList();
       return RefreshIndicator(onRefresh:() async {await run('list'); await widget.onRefresh?.call();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
-        DashboardSection('Gmail accounts',
-          action: TextButton(onPressed:widget.onProfile, child:const Text('Open Settings')),
-          child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            if(busy && linked.isEmpty) const LinearProgressIndicator(),
-            if(error!=null) errorMessage(error!),
-            if(linked.isEmpty && !busy) Padding(
-              padding:const EdgeInsets.symmetric(vertical:12),
-              child:Text('No accounts connected. Connect Gmail in Settings.',style:TextStyle(color:mutedColor(context)))),
-            if(linked.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4),
-              child: Row(children: [
-                Expanded(child: Text('Gmail', style: TextStyle(color: mutedColor(context), fontSize: 11))),
-                SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center,style:TextStyle(color: mutedColor(context),fontSize:11))),
-                const SizedBox(width:48),
-              ])),
-            for(final a in linked) ...[
-              accountKpis(a),
-              if(accountError(a).isNotEmpty) errorMessage('${accountLabel(a['email'])}: ${accountError(a)}'),
-            ],
-          ])),
-        DashboardSection('Indeed Crawler', child: const ListTile(
-          leading: Icon(Icons.search), title: Text('Coming soon'),
-          subtitle: Text('Crawler not configured yet.'),
-        )),
-        if(widget.calendar!=null) widget.calendar!,
-        if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
-          DashboardSection('Application history', child: Column(children:[
-            for(final a in linked.where((a)=>(a['jobs'] as List).isNotEmpty))
-              ExpansionTile(title:Text(a['email']),children:[
-                for(final j in a['jobs'])
-                  ListTile(title: Text(j['subject']),subtitle: Text("${j['to']}\n${j['status']}"),
-                    trailing: j['status']=='Queued' ? IconButton(tooltip:'Cancel queued application',icon:const Icon(Icons.close),
-                      onPressed: busy ? null : () => run('cancel',{'email':a['email'],'id':j['id']})) : null),
+        if(!widget.details) ...[
+          Material(type:MaterialType.transparency,child:InkWell(onTap:applicationDetails,child:DashboardSection('Gmail accounts',
+            action:const Icon(Icons.chevron_right),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              if(linked.isEmpty) Text(error==null?'No connected accounts':'Error',style:TextStyle(color:error==null?mutedColor(context):Theme.of(context).colorScheme.error)),
+              for(final a in linked) accountSummary(a),
+            ]),
+          ))),
+          Material(type:MaterialType.transparency,child:InkWell(onTap:()=>openTool(context,Scaffold(
+            appBar:AppBar(title:const Text('Indeed Crawler')),
+            body:ListView(padding:const EdgeInsets.all(16),children:const [
+              ListTile(leading:Icon(Icons.search),title:Text('Not configured'),subtitle:Text('The crawler has not been implemented. No jobs are being collected.')),
+            ]),
+          )),child:DashboardSection('Indeed Crawler',action:const Icon(Icons.chevron_right),
+            child:Row(children:[
+              Container(width:8,height:8,decoration:const BoxDecoration(color:Color(0xffffd85c),shape:BoxShape.circle)),
+              const SizedBox(width:8),
+              const Text('Not configured'),
+            ]),
+          ))),
+          if(widget.calendar!=null) widget.calendar!,
+        ] else ...[
+          DashboardSection('Gmail accounts',
+            action:TextButton(onPressed:() async {
+              await openTool(context,Scaffold(appBar:AppBar(title:const Text('Connected Gmail Accounts')),
+                body:ListView(padding:const EdgeInsets.all(16),children:const [Applications(settings:true)])));
+              if(mounted) await run('list');
+            },child:const Text('Connections')),
+            child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+              if(error!=null) errorMessage(error!),
+              if(linked.isEmpty) const Text('No connected accounts'),
+              const Row(children:[
+                Expanded(child:Text('Account')),
+                SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center)),
+                SizedBox(width:48),
               ]),
-          ])),
+              for(final a in linked) ...[
+                accountKpis(a),
+                if(accountError(a).isNotEmpty) errorMessage('${accountLabel(a['email'])}: ${accountError(a)}'),
+              ],
+              const SizedBox(height:8),
+              Text('Sent counts are for the current sending session. Sending means automation is enabled; only queued applications are sent.',style:TextStyle(color:mutedColor(context),fontSize:12)),
+            ]),
+          ),
+          DashboardSection('Inbox sync',child:ListenableBuilder(listenable:inboxSync,builder:(context,_)=>SyncStatus(sync:inboxSync))),
+          if(linked.any((a)=>(a['jobs'] as List).isNotEmpty))
+            DashboardSection('Application history',child:Column(children:[
+              for(final a in linked.where((a)=>(a['jobs'] as List).isNotEmpty))
+                ExpansionTile(title:Text(a['email']),children:[
+                  for(final j in a['jobs']) ListTile(title:Text(j['subject']),subtitle:Text("${j['to']}\n${j['status']}"),
+                    trailing:j['status']=='Queued'?IconButton(tooltip:'Cancel queued application',icon:const Icon(Icons.close),
+                      onPressed:busy?null:()=>run('cancel',{'email':a['email'],'id':j['id']})):null),
+                ]),
+            ])),
+        ],
       ]));
     }
     return Container(
