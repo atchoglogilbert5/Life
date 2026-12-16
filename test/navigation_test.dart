@@ -223,7 +223,7 @@ void main() {
     expect(calendarOutcome(day, [], {day:'uni'}), Outcome.uni);
   });
 
-  testWidgets('Applications shows one Sent count per Gmail and Apply action', (tester) async {
+  testWidgets('Applications shows one Sent count per Gmail without a manual Apply action', (tester) async {
     messenger.setMockMethodCallHandler(mail, (call) async => [
       {'email':'atchoglogilbert4@gmail.com','active':true,'oauth':true,'sessionSent':1,'sessionStartedAt':1,'jobs':[
         {'id':'1','to':'a@example.org','company':'Alpha GmbH','subject':'A','status':'Sent'},
@@ -246,7 +246,7 @@ void main() {
     expect(find.textContaining('b@example.org'),findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Apply'), findsOneWidget);
+    expect(find.text('Apply'), findsNothing);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
     await tester.tap(find.byTooltip('AG4: Enabled · idle'));
     await tester.pumpAndSettle();
@@ -263,7 +263,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Apply'), findsOneWidget);
+    expect(find.text('Apply'), findsNothing);
     expect(find.text('Overview'), findsNothing);
     expect(find.text('Work Log'), findsNothing);
   });
