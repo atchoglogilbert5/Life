@@ -172,6 +172,12 @@ class _ApplicationsState extends State<Applications> {
               children: [Padding(padding: const EdgeInsets.all(16),child: SelectableText(m['body']))])])));
       } else {
         accounts=data;
+        if(action=='list') {
+          final diagnostics = await mail.invokeListMethod('diagnostics') ?? [];
+          if (!mounted) return;
+          final saved = diagnostics.isNotEmpty ? diagnostics.first['message'] as String? : null;
+          if (saved != null && saved.isNotEmpty) error = saved;
+        }
         if(action=='test'){
           verified='Inbox and sending access verified.';
         } else if(action=='google'){
