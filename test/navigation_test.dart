@@ -153,7 +153,7 @@ void main() {
     await tester.tap(find.byTooltip('Schedule refresh error'));
     await tester.pumpAndSettle();
     expect(find.text('Schedule refresh failed'),findsOneWidget);
-    expect(find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)'),findsOneWidget);
+    expect(find.descendant(of:find.byType(AlertDialog),matching:find.text('atchoglogilbert5@gmail.com: Inbox sync failed (FolderClosedException)')),findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
