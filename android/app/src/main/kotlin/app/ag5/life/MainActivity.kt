@@ -30,6 +30,7 @@ import javax.mail.internet.*
 private fun googleFailure(e: Exception): String {
     val api = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<ApiException>().firstOrNull()
     val code = api?.statusCode
+    if (e is IllegalArgumentException && code == null) return e.message ?: "Reconnect Gmail in Profile."
     return when (code) {
         7 -> "Google is offline. Check your connection and retry."
         10 -> "Google rejected the Android OAuth client (10). Register app.ag5.life with this release signing SHA-1: 99:AD:D1:6A:B5:80:76:4A:65:A6:09:77:08:53:8D:E5:AD:6F:7B:42."
@@ -49,7 +50,7 @@ private fun requestFor(email: String) = AuthorizationRequest.builder()
 private fun tokenFor(c: Context, email: String): String {
     val result = Tasks.await(Identity.getAuthorizationClient(c).authorize(requestFor(email)), 45, TimeUnit.SECONDS)
     require(!result.hasResolution() && result.grantedScopes.contains(gmailScope)) { "Gmail authorization must be renewed in Profile." }
-    return requireNotNull(result.accessToken) { "Reconnect Google to renew access." }
+    return requireNotNull(result.accessToken?.takeIf { it.isNotBlank() }) { "Reconnect Google to renew access." }
 }
 
 class MainActivity : FlutterActivity() {
@@ -74,7 +75,7 @@ class MainActivity : FlutterActivity() {
                 val data = Mail.command(applicationContext,"oauth",mapOf("email" to email),token)
                 runOnUiThread { reply.success(data) }
             } catch (e:Exception) {
-                val reason = if (e is IllegalArgumentException) e.message else "Could not verify this Google account. Check network access and retry."
+                val reason = if (e is IllegalArgumentException) e.message else "Google permission granted, but Ops could not save or verify the connection (${e.javaClass.simpleName})."
                 runOnUiThread { reply.error("oauth",reason,null) }
             }
         }
@@ -229,9 +230,10 @@ private object Mail {
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
         fun field(k: String) = (args[k] as? String).orEmpty().trim()
         val email = field("email").lowercase()
-        if (method == "oauth") require(!authorizedToken.isNullOrBlank()) { "Reconnect Google." }
-        if (method in listOf("test","inbox")) {
-            val secret = try { tokenFor(c,email) } catch(e:Exception) {
+        if (method in listOf("oauth","test","inbox")) {
+            val secret = if (method == "oauth") {
+                requireNotNull(authorizedToken?.takeIf { it.isNotBlank() }) { "Reconnect Google." }
+            } else try { tokenFor(c,email) } catch(e:Exception) {
                 throw IllegalArgumentException(googleFailure(e))
             }
             var stage = "Inbox (IMAP)"
@@ -252,7 +254,7 @@ private object Mail {
             stage = "Sending (SMTP)"
             session().getTransport("smtps").use { it.connect("smtp.gmail.com",465,email,secret) }
             } catch (_: AuthenticationFailedException) {
-                throw IllegalArgumentException("$stage rejected sign-in. Reconnect Google and grant Gmail access.")
+                throw IllegalArgumentException("$stage rejected Google authorization. Check the selected Gmail account and grant Gmail access again.")
             } catch (e:Exception) {
                 throw IllegalArgumentException("$stage failed (${e.javaClass.simpleName}). Check network access and try again.")
             }
@@ -271,7 +273,7 @@ private object Mail {
                 "oauth" -> {
                     val linked = account ?: JSONObject().put("active",false).put("jobs",JSONObject())
                     linked.remove("secret")
-                    root.put(email,linked.put("oauth",true).put("active",false))
+                    root.put(email,linked.put("oauth",true).put("active",false)) // Only saved after both IMAP and SMTP authenticate.
                 }
                 "remove" -> root.remove(email)
                 "toggle" -> account!!.put("active",args["active"] as Boolean)
