@@ -396,29 +396,26 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
 
 
 class MoneyPage extends StatefulWidget {
-  const MoneyPage({super.key,this.embedded=false});
-  final bool embedded;
+  const MoneyPage({super.key});
   @override
   State<MoneyPage> createState()=>_MoneyPageState();
 }
+
 class _MoneyPageState extends State<MoneyPage> {
-  final receivable=GlobalKey<_RecordsPageState>();
-  final payable=GlobalKey<_RecordsPageState>();
-  final workLog=GlobalKey<_RecordsPageState>();
-  final bank=GlobalKey();
+  static const tabs=['Work Log','AR','Bank','AP'];
+  String selected=tabs.first;
   @override
-  Widget build(BuildContext context){
-    final content=Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-      if(!widget.embedded)Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Accounting',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
-      Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:2),child:Row(children:[
-        for(final entry in <String,GlobalKey>{'Work Log':workLog,'AR':receivable,'Bank':bank,'AP':payable}.entries)
-          Expanded(child:TextButton(style:TextButton.styleFrom(padding:EdgeInsets.zero,minimumSize:const Size(0,34),textStyle:const TextStyle(fontSize:12)),onPressed:(){final target=entry.value.currentContext;if(target!=null)Scrollable.ensureVisible(target,duration:const Duration(milliseconds:250),curve:Curves.easeOutCubic);},child:Text(entry.key))),
-      ])),
-      RecordsPage(key:workLog,kind:RecordKind.shift,embedded:true,logOnly:true),
-      const Divider(indent:16,endIndent:16),
-      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
-      const Divider(indent:16,endIndent:16),
-      KeyedSubtree(key:bank,child:DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+  Widget build(BuildContext context)=>Column(
+    crossAxisAlignment:CrossAxisAlignment.stretch,
+    children:[
+      SectionTabs(tabs,selected,(value)=>setState(()=>selected=value)),
+      Expanded(child:SingleChildScrollView(
+        key:ValueKey(selected),
+        physics:const AlwaysScrollableScrollPhysics(),
+        child:switch(selected){
+          'Work Log'=>const RecordsPage(kind:RecordKind.shift,embedded:true,logOnly:true),
+          'AR'=>const RecordsPage(kind:RecordKind.income,embedded:true),
+          'Bank'=>DashboardSection('Bank Accounts',child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
           Expanded(child:Text('Account',style:TextStyle(color:mutedColor(context),fontSize:12))),
           SizedBox(width:90,child:Text('Balance',textAlign:TextAlign.end,style:TextStyle(color:mutedColor(context),fontSize:12))),
@@ -432,41 +429,28 @@ class _MoneyPageState extends State<MoneyPage> {
         ]),
         const SizedBox(height:12),
         Text('Coming soon',style:TextStyle(color:mutedColor(context),fontSize:12)),
-      ]))),
-      const Divider(indent:16,endIndent:16),
-      RecordsPage(key:payable,kind:RecordKind.obligation,embedded:true),
-    ]);
-    if(widget.embedded)return content;
-    return RefreshIndicator(onRefresh:() async {
-      await Future.wait([if(receivable.currentState!=null)receivable.currentState!.load(),if(payable.currentState!=null)payable.currentState!.load(),inboxSync.refresh()]);
-    },child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:content));
-  }
+      ])),
+          _=>const RecordsPage(kind:RecordKind.obligation,embedded:true),
+        },
+      )),
+    ],
+  );
 }
 
-class HomePage extends ConsumerStatefulWidget {
+class HomePage extends ConsumerWidget {
   const HomePage({super.key});
   @override
-  ConsumerState<HomePage> createState()=>_HomePageState();
-}
-
-class _HomePageState extends ConsumerState<HomePage> {
-  static const tabs=['Work','Accounting'];
-  String selected=tabs.first;
-  @override
-  Widget build(BuildContext context)=>Column(
+  Widget build(BuildContext context,WidgetRef ref)=>Column(
     crossAxisAlignment:CrossAxisAlignment.stretch,
     children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,8,8,4),child:Row(children:[
         Expanded(child:Text('Home',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,fontSize:23,letterSpacing:-.8))),
+        IconButton(key:const ValueKey('nav-money'),tooltip:'Accounting',onPressed:()=>ref.read(selection.notifier).select(Section.money),icon:const Icon(Icons.swap_horiz)),
         IconButton(key:const ValueKey('nav-profile'),tooltip:'Settings',onPressed:()=>ref.read(selection.notifier).select(Section.profile),icon:const Icon(Icons.settings_outlined)),
       ])),
-      SectionTabs(tabs,selected,(value)=>setState(()=>selected=value)),
-      Expanded(child:SingleChildScrollView(
-        key:ValueKey(selected),
-        physics:const AlwaysScrollableScrollPhysics(),
-        child:selected=='Work'
-          ?const RecordsPage(kind:RecordKind.shift,embedded:true,workOnly:true)
-          :const MoneyPage(embedded:true),
+      const Expanded(child:SingleChildScrollView(
+        physics:AlwaysScrollableScrollPhysics(),
+        child:RecordsPage(kind:RecordKind.shift,embedded:true,workOnly:true),
       )),
     ],
   );
