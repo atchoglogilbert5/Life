@@ -46,7 +46,7 @@ void main() {
     await tester.tap(find.text('Test connection'));
     await tester.pumpAndSettle();
     expect(find.text('Inbox and sending access verified.'),findsOneWidget);
-    expect(calls, ['list','list','google','test']);
+    expect(calls, ['list','diagnostics','list','diagnostics','google','test']);
   });
 
   testWidgets('Successful connection is verified and can be rechecked', (tester) async {
@@ -69,7 +69,23 @@ void main() {
     await tester.tap(find.text('Test connection'));
     await tester.pumpAndSettle();
     expect(find.text('Inbox and sending access verified.'), findsOneWidget);
-    expect(calls, ['list','list','google','test']);
+    expect(calls, ['list','diagnostics','list','diagnostics','google','test']);
+  });
+
+  testWidgets('Saved Google and background errors are shown in app', (tester) async {
+    messenger.setMockMethodCallHandler(mail, (call) async {
+      if (call.method == 'diagnostics') return [{'message':'Google OAuth error (10)'}];
+      return [{'email':'atchoglogilbert4@gmail.com','active':false,'oauth':true,
+        'lastError':'SMTP failed (MessagingException)','jobs':[]}];
+    });
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    expect(find.text('Google OAuth error (10)'), findsOneWidget);
+    expect(find.text('AG4: SMTP failed (MessagingException)'), findsOneWidget);
+    await tester.tap(find.text('Open Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Google OAuth error (10)'), findsOneWidget);
+    expect(find.text('SMTP failed (MessagingException)'), findsOneWidget);
   });
 
   test('Calendar ignores legacy manual work colors and derives actual outcomes', () {
