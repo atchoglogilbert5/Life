@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,36 @@ class MemoryRecordsStore implements RecordsStore {
 }
 
 void main() {
+  const mail = MethodChannel('ops/mail');
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  setUp(() {
+    messenger.setMockMethodCallHandler(mail, (call) async => []);
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(mail, null));
+
+  testWidgets('Profile shows failed authorization and checks both services without sending', (tester) async {
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(mail,(call) async {
+      calls.add(call.method);
+      if(call.method=='google') throw PlatformException(code:'oauth',message:'Consent denied');
+      return [{'email':'demo@example.org','active':false,'oauth':true,'jobs':[]}];
+    });
+    await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    expect(find.text('Consent denied'),findsOneWidget);
+    await tester.ensureVisible(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test connection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inbox and sending access verified.'),findsOneWidget);
+    expect(calls, ['list','list','google','test']);
+  });
+
   testWidgets('Compact phone tabs and shift editor', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
