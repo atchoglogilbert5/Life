@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,10 +93,7 @@ void main() {
     expect(find.text('Payments'), findsOneWidget);
   });
   testWidgets('Android navigation keeps selection and four labeled symbols', (tester) async {
-    const mail = MethodChannel('ops/mail');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(mail, (_) async => <dynamic>[]);
-    addTearDown(() => messenger.setMockMethodCallHandler(mail, null));
+
     final app = ProviderScope(overrides: [recordsStoreProvider.overrideWithValue(MemoryRecordsStore())], child: const Life());
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -137,5 +133,3 @@ void main() {
     }
   });
 }
-
-
