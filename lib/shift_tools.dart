@@ -86,23 +86,23 @@ class SyncStatus extends StatelessWidget {
     final time=snapshot.syncedAt==0?null:DateTime.fromMillisecondsSinceEpoch(snapshot.syncedAt);
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Row(children:[
-        Expanded(child:Text(sync.loading?'Checking Gmail inboxes…':time==null?'No successful inbox sync yet':'Last sync: ${MaterialLocalizations.of(context).formatShortDate(time)} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(time))}',style:const TextStyle(color:muted,fontSize:12))),
+        Expanded(child:Text(sync.loading?'Checking Gmail inboxes…':time==null?'No successful inbox sync yet':'Last sync: ${MaterialLocalizations.of(context).formatShortDate(time)} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(time))}',style:TextStyle(color:mutedColor(context),fontSize:12))),
         IconButton(tooltip:'Refresh inboxes',onPressed:sync.loading?null:()=>sync.refresh(),icon:const Icon(Icons.refresh)),
       ]),
       if(sync.loading) const LinearProgressIndicator(),
       if(sync.failure!=null) Text(sync.failure!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       for(final error in snapshot.errors) Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error)),
-      if(!sync.loading && snapshot.accounts==0 && sync.failure==null) const Text('Connect Gmail in Settings.',style:TextStyle(color:muted,fontSize:12)),
-      if(snapshot.accounts>0) Text('${snapshot.accounts} linked accounts · up to 300 recent messages each · last 90 days',style:const TextStyle(color:muted,fontSize:11)),
+      if(!sync.loading && snapshot.accounts==0 && sync.failure==null) Text('Connect Gmail in Settings.',style:TextStyle(color:mutedColor(context),fontSize:12)),
+      if(snapshot.accounts>0) Text('${snapshot.accounts} linked accounts · up to 300 recent messages each · last 90 days',style:TextStyle(color:mutedColor(context),fontSize:11)),
     ]);
   }
 }
 
-Widget mailDetails(InboxMail mail) => Padding(padding:const EdgeInsets.fromLTRB(12,0,12,16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+Widget mailDetails(BuildContext context,InboxMail mail) => Padding(padding:const EdgeInsets.fromLTRB(12,0,12,16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   SelectableText(mail.subject,style:const TextStyle(fontWeight:FontWeight.w600)),
   const SizedBox(height:6),
   SelectableText('${mail.sender} → ${mail.account}'),
-  Text(mail.received.toLocal().toString().substring(0,16),style:const TextStyle(color:muted,fontSize:12)),
+  Text(mail.received.toLocal().toString().substring(0,16),style:TextStyle(color:mutedColor(context),fontSize:12)),
   const SizedBox(height:8),
   SelectableText(mail.body),
 ]));
@@ -126,14 +126,14 @@ class _ReceivableInboxState extends State<ReceivableInbox> {
       const SizedBox(height:8),
       SyncStatus(sync:inboxSync),
       const SizedBox(height:8),
-      if(todos.isEmpty) const Text('No payment-related messages found in scanned inboxes.',style:TextStyle(color:muted)),
+      if(todos.isEmpty) Text('No payment-related messages found in scanned inboxes.',style:TextStyle(color:mutedColor(context))),
       for(final todo in todos) ExpansionTile(
         leading:const Icon(Icons.pending_actions,color:Color(0xffffd85c)),
         title:Text(todo.mail.company.isEmpty?todo.mail.sender:todo.mail.company),
         subtitle:Text(todo.action),
-        children:[mailDetails(todo.mail)],
+        children:[mailDetails(context,todo.mail)],
       ),
-      const Text('Suggested actions only. Confirm receipt against your bank account.',style:TextStyle(color:muted,fontSize:12)),
+      Text('Suggested actions only. Confirm receipt against your bank account.',style:TextStyle(color:mutedColor(context),fontSize:12)),
     ]));
   }
 }
@@ -197,7 +197,7 @@ class _ResultsState extends State<Results> {
         for(final m in matches) ExpansionTile(
           leading:dot(m.outcome==MailOutcome.confirmed?Outcome.sure:m.outcome==MailOutcome.possible?Outcome.possible:Outcome.empty),
           title:Text(m.mail.company.isEmpty?m.mail.sender:m.mail.company),
-          subtitle:Text('${m.outcome.name} · ${m.mail.subject}'),children:[mailDetails(m.mail)]),
+          subtitle:Text('${m.outcome.name} · ${m.mail.subject}'),children:[mailDetails(context,m.mail)]),
         ListTile(leading: dot(Outcome.uni), title: Text(Outcome.uni.label), selected: marks![day]==Outcome.uni.name,
             onTap: () => Navigator.pop(context,Outcome.uni.name)),
         ListTile(title: Text('Automatic · ${inboxOutcome(day,widget.shifts,{},matches).label}'),
@@ -241,12 +241,12 @@ class _ResultsState extends State<Results> {
             final o = inboxOutcome(day,widget.shifts,marks!,mail);
             return Semantics(label: '$day · ${o.label}',button: true,child: InkWell(onTap: () => edit(day),
               child: Container(alignment: Alignment.center,decoration: BoxDecoration(color: o==Outcome.uni ? Colors.black : o.color.withValues(alpha:0.14),
-                borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Colors.white : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
+                borderRadius: BorderRadius.circular(9),border: Border.all(color: DateUtils.isSameDay(date,DateTime.now()) ? Theme.of(context).colorScheme.onSurface : o==Outcome.uni ? Colors.white38 : Colors.transparent)),
                 child: Text('$n',style: TextStyle(color: o==Outcome.uni ? Colors.white : o.color,
                   fontWeight: FontWeight.bold,decoration: DateUtils.isSameDay(date,DateTime.now()) ? TextDecoration.underline : null)))));
           }),
         const SizedBox(height: 14),
-        const Text('Colors use work records and matching inbox emails. Green requires explicit confirmation; yellow is possible. Red means no match found, not proof of no work. Only university days are manual.',style:TextStyle(color:muted,fontSize:12)),
+        Text('Colors use work records and matching inbox emails. Green requires explicit confirmation; yellow is possible. Red means no match found, not proof of no work. Only university days are manual.',style:TextStyle(color:mutedColor(context),fontSize:12)),
         const SizedBox(height: 8),
         Wrap(spacing: 12,runSpacing: 8,children: [for (final o in Outcome.values)
           Row(mainAxisSize: MainAxisSize.min,children: [dot(o),Text(' ${o.label}',style:const TextStyle(fontSize:12))])]),
@@ -395,7 +395,7 @@ class _ApplicationsState extends State<Applications> {
   }
 
   Color statusColor(dynamic a) => accountError(a).isNotEmpty?Theme.of(context).colorScheme.error:
-    a['active']==true?const Color(0xff47cf89):muted;
+    a['active']==true?const Color(0xff47cf89):mutedColor(context);
 
   Widget accountKpis(dynamic a) {
     final String email=a['email'];
@@ -416,14 +416,14 @@ class _ApplicationsState extends State<Applications> {
     final String email=a['email'];
     final linked=a['oauth']==true;
     return Container(margin:const EdgeInsets.only(top:10),padding:const EdgeInsets.all(12),
-      decoration:BoxDecoration(border:Border.all(color:edge),borderRadius:BorderRadius.circular(12)),
+      decoration:BoxDecoration(border:Border.all(color:edgeColor(context)),borderRadius:BorderRadius.circular(12)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Row(children:[
-          CircleAvatar(radius:18,backgroundColor:panel,child:const Icon(Icons.mail_outline,size:18)),
+          CircleAvatar(radius:18,backgroundColor:panelColor(context),child:const Icon(Icons.mail_outline,size:18)),
           const SizedBox(width:10),
           Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
             Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:16)),
-            Text(email,style:const TextStyle(color:muted,fontSize:11),maxLines:1,overflow:TextOverflow.ellipsis),
+            Text(email,style:TextStyle(color:mutedColor(context),fontSize:11),maxLines:1,overflow:TextOverflow.ellipsis),
             Text(linked?'Connected':'Reconnect required',style:TextStyle(color:linked?const Color(0xff47cf89):Theme.of(context).colorScheme.error,fontSize:12)),
           ])),
           IconButton(tooltip:'Disconnect',onPressed:busy?null:()=>remove(email),icon:const Icon(Icons.link_off,size:19)),
@@ -446,13 +446,13 @@ class _ApplicationsState extends State<Applications> {
           child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
             if(busy && linked.isEmpty) const LinearProgressIndicator(),
             if(error!=null) errorMessage(error!),
-            if(linked.isEmpty && !busy) const Padding(
+            if(linked.isEmpty && !busy) Padding(
               padding:EdgeInsets.symmetric(vertical:12),
-              child:Text('No accounts connected. Connect Gmail in Settings.',style:TextStyle(color:muted))),
-            if(linked.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 4),
+              child:Text('No accounts connected. Connect Gmail in Settings.',style:TextStyle(color:mutedColor(context)))),
+            if(linked.isNotEmpty) Padding(padding: EdgeInsets.only(bottom: 4),
               child: Row(children: [
-                Expanded(child: Text('Gmail', style: TextStyle(color: muted, fontSize: 11))),
-                SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center,style:TextStyle(color: muted,fontSize:11))),
+                Expanded(child: Text('Gmail', style: TextStyle(color: mutedColor(context), fontSize: 11))),
+                SizedBox(width:44,child:Text('Sent',textAlign:TextAlign.center,style:TextStyle(color: mutedColor(context),fontSize:11))),
                 SizedBox(width:48),
               ])),
             for(final a in linked) ...[
@@ -479,14 +479,14 @@ class _ApplicationsState extends State<Applications> {
     }
     return Container(
       padding:const EdgeInsets.all(16),
-      decoration:BoxDecoration(color:panel,borderRadius:BorderRadius.circular(16)),
+      decoration:BoxDecoration(color:panelColor(context),borderRadius:BorderRadius.circular(16)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         const Row(children:[
           Icon(Icons.mail_outline,size:20), SizedBox(width:10),
           Expanded(child:Text('Gmail connections',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
         ]),
         const SizedBox(height:8),
-        const Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start paused.',style:TextStyle(color:muted,fontSize:13,height:1.45)),
+        Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start paused.',style:TextStyle(color:mutedColor(context),fontSize:13,height:1.45)),
         const SizedBox(height:12),
         FilledButton(onPressed:busy?null:()=>run('google'),child:const Text('Connect Gmail')),
         if(busy) const LinearProgressIndicator(),
@@ -494,7 +494,7 @@ class _ApplicationsState extends State<Applications> {
         if(verified!=null) Text(verified!,style:const TextStyle(color:Color(0xff47cf89))),
         for(final a in accounts) account(a),
         const SizedBox(height:6),
-        const Text('Choose an account on your phone. Ops verifies inbox and sending access before connecting. Test connection rechecks access without sending mail.',style:TextStyle(color:muted,fontSize:12)),
+        Text('Choose an account on your phone. Ops verifies inbox and sending access before connecting. Test connection rechecks access without sending mail.',style:TextStyle(color:mutedColor(context),fontSize:12)),
       ]));
   }
 }
