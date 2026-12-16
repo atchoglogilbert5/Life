@@ -131,6 +131,16 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger,"ops/openai").setMethodCallHandler { call, result ->
+            executor.execute {
+                try {
+                    val connected = Mail.openAI(applicationContext, call.method, call.arguments as? String)
+                    runOnUiThread { result.success(connected) }
+                } catch (_: Exception) {
+                    runOnUiThread { result.error("openai","Could not verify OpenAI. Check your API key, model permissions and connection.",null) }
+                }
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger,"ops/progress").setMethodCallHandler { call, result ->
             if (call.method=="tokenPage") {
                 try {
@@ -316,6 +326,7 @@ private object Mail {
             if(Thread.currentThread().isInterrupted || System.nanoTime()>=deadline) break
             try {
                 val token=tokenFor(c,email,15)
+                saveName(c,email,token)
                 val rows=org.json.JSONArray()
                 var validity=-1L
                 val inboxSession=session()
@@ -487,9 +498,51 @@ private object Mail {
         mapOf("accounts" to accounts,"crawler" to mapOf("configured" to false,"running" to false,"foundCompanies" to 0,"sentTargets" to 0,"message" to "Not configured. No jobs are being collected."))
     }
 
+    private fun get(url:String, token:String):String {
+        val conn=java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+        try {
+            conn.instanceFollowRedirects=false
+            conn.connectTimeout=5000
+            conn.readTimeout=8000
+            conn.setRequestProperty("Authorization","Bearer "+token)
+            check(conn.responseCode==200)
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally { conn.disconnect() }
+    }
+
+    fun openAI(c:Context, method:String, key:String?):Boolean {
+        val store=prefs(c)
+        val field="openai_key"
+        if(method=="disconnect") {
+            check(store.edit().remove(field).commit())
+            return false
+        }
+        val token=if(method=="connect") key else store.getString(field,null) ?: return false
+        require(!token.isNullOrBlank())
+        try {
+            JSONObject(get("https://api.openai.com/v1/models",token)).getJSONArray("data")
+        } catch(e:Exception) {
+            if(method=="status") return false
+            throw e
+        }
+        if(method=="connect") check(store.edit().putString(field,token).commit())
+        return true
+    }
+
+    private fun saveName(c:Context,email:String,authorizedToken:String,refresh:Boolean=false) {
+        if (refresh || !prefs(c).contains("name:"+email)) {
+            runCatching {
+                val url="https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs/"+android.net.Uri.encode(email)
+                val name=JSONObject(get(url,authorizedToken)).optString("displayName")
+                prefs(c).edit().putString("name:"+email,name).apply()
+            }
+        }
+    }
+
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
         fun field(k: String) = (args[k] as? String).orEmpty().trim()
         val email = field("email").lowercase()
+        if (method == "oauth" && authorizedToken!=null) saveName(c,email,authorizedToken,true)
         if (method == "diagnostics") return listOf(mapOf("message" to synchronized(lock) { prefs(c).getString("connectionError","").orEmpty() }))
         try {
         if (method in listOf("oauth","test","inbox")) {
@@ -585,7 +638,7 @@ private object Mail {
             root.keys().asSequence().map { address ->
                 val a = root.getJSONObject(address)
                 val jobs = a.getJSONObject("jobs")
-                mapOf("email" to address,"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
+                mapOf("email" to address,"fullName" to prefs(c).getString("name:"+address,""),"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
                     "lastError" to a.optString("lastError"),"lastErrorAt" to a.optLong("lastErrorAt"),
                     "sendingActivity" to sendingActivity[address].orEmpty(),"checkingInbox" to inboxActivity.contains(address),
                     "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),"sentTargets" to sentTargets(jobs),

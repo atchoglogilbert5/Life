@@ -363,7 +363,7 @@ class _ApplicationsState extends State<Applications> {
   Timer? activityTimer;
   bool busy = false;
   String? error;
-  String? verified;
+
   Timer? timer;
 
   @override
@@ -406,7 +406,7 @@ class _ApplicationsState extends State<Applications> {
 
   Future<void> run(String action,[Map<String,dynamic>? args]) async {
     if (busy || !mounted) return;
-    setState(() { busy=true; if (action!='list') { error=null; verified=null; } });
+    setState(() { busy=true; if (action!='list') { error=null; } });
     try {
       final data = await mail.invokeListMethod(action,args) ?? [];
       if (!mounted) return;
@@ -423,11 +423,6 @@ class _ApplicationsState extends State<Applications> {
           if (!mounted) return;
           final saved = diagnostics.isNotEmpty ? diagnostics.first['message'] as String? : null;
           error=saved?.trim().isNotEmpty==true?saved:null;
-        }
-        if(action=='test'){
-          verified='Inbox and sending access verified.';
-        } else if(action=='google'){
-          verified='Google connected. Inbox and sending access verified.';
         }
       }
     } on PlatformException catch (e) {
@@ -537,26 +532,16 @@ class _ApplicationsState extends State<Applications> {
 
   Widget account(dynamic a) {
     final String email=a['email'];
+    final name=(a['fullName'] as String? ?? '').trim();
+    final nickname=accountLabel(email);
     final linked=a['oauth']==true;
-    return Container(margin:const EdgeInsets.only(top:10),padding:const EdgeInsets.all(12),
-      decoration:BoxDecoration(border:Border.all(color:edgeColor(context)),borderRadius:BorderRadius.circular(12)),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Row(children:[
-          CircleAvatar(radius:18,backgroundColor:panelColor(context),child:const Icon(Icons.mail_outline,size:18)),
-          const SizedBox(width:10),
-          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:16)),
-            Text(email,style:TextStyle(color:mutedColor(context),fontSize:11),maxLines:1,overflow:TextOverflow.ellipsis),
-            Text(linked?'Connected':'Reconnect required',style:TextStyle(color:linked?const Color(0xff47cf89):Theme.of(context).colorScheme.error,fontSize:12)),
-          ])),
-          IconButton(tooltip:'Disconnect',onPressed:busy?null:()=>remove(email),icon:const Icon(Icons.link_off,size:19)),
-        ]),
-        if(accountError(a).isNotEmpty) errorMessage(accountError(a)),
-        Row(children:[
-          Expanded(child:TextButton.icon(onPressed:busy?null:()=>run('inbox',{'email':email}),icon:const Icon(Icons.mail_outline,size:16),label:const Text('Inbox'))),
-          if(linked) Expanded(child:TextButton(onPressed:busy?null:()=>run('test',{'email':email}),child:const Text('Test connection'))),
-        ]),
-      ]));
+    return ListTile(
+      contentPadding:EdgeInsets.zero,
+      title:Text(nickname==email?email.split('@').first:nickname),
+      subtitle:Text(name.isEmpty?email:name),
+      onLongPress:busy?null:()=>remove(email),
+      trailing:linked?const _Connected():TextButton(onPressed:busy?null:()=>run('google'),child:const Text('Connect')),
+    );
   }
 
   Future<void> applicationDetails() async {
@@ -712,7 +697,7 @@ class _ApplicationsState extends State<Applications> {
         ] else ...[
           DashboardSection('Gmail accounts',
             action:TextButton(onPressed:() async {
-              await openTool(context,Scaffold(appBar:AppBar(title:const Text('Connected Gmail Accounts')),
+              await openTool(context,Scaffold(appBar:AppBar(title:const Text('Connected Accounts')),
                 body:ListView(padding:const EdgeInsets.all(16),children:const [Applications(settings:true)])));
               if(mounted) await run('list');
             },child:const Text('Connections')),
@@ -749,20 +734,76 @@ class _ApplicationsState extends State<Applications> {
       padding:const EdgeInsets.all(16),
       decoration:BoxDecoration(color:panelColor(context),borderRadius:BorderRadius.circular(16)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Row(children:[
-          Icon(Icons.mail_outline,size:20), SizedBox(width:10),
-          Expanded(child:Text('Gmail connections',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
+        Row(children:[
+          const Expanded(child:Text('Gmail Accounts',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
+          TextButton(key:const ValueKey('gmail-connect'),onPressed:busy?null:()=>run('google'),child:const Text('Connect')),
         ]),
-        const SizedBox(height:8),
-        Text('Shared across Shifts, Accounts Receivable and Accounts Payable. New accounts start sending automatically. Pause to stop queued sending.',style:TextStyle(color:mutedColor(context),fontSize:13,height:1.45)),
-        const SizedBox(height:12),
-        FilledButton(onPressed:busy?null:()=>run('google'),child:const Text('Connect Gmail')),
         if(busy) const LinearProgressIndicator(),
         if(error!=null) errorMessage(error!),
-        if(verified!=null) Text(verified!,style:const TextStyle(color:Color(0xff47cf89))),
         for(final a in accounts) account(a),
-        const SizedBox(height:6),
-        Text('Choose an account on your phone. Ops verifies inbox and sending access before connecting. Test connection rechecks access without sending mail.',style:TextStyle(color:mutedColor(context),fontSize:12)),
+        const Divider(height:28),
+        const _OpenAIAccount(),
       ]));
   }
+}
+
+class _Connected extends StatelessWidget {
+  const _Connected();
+  @override
+  Widget build(BuildContext context)=>Text('Connected',style:TextStyle(fontWeight:FontWeight.w600,
+    color:Theme.of(context).brightness==Brightness.dark?const Color(0xff47cf89):const Color(0xff137442)));
+}
+
+class _OpenAIAccount extends StatefulWidget {
+  const _OpenAIAccount();
+  @override
+  State<_OpenAIAccount> createState()=>_OpenAIAccountState();
+}
+
+class _OpenAIAccountState extends State<_OpenAIAccount> {
+  static const channel=MethodChannel('ops/openai');
+  bool connected=false,busy=false;
+  String? error;
+
+  @override
+  void initState(){
+    super.initState();
+    update('status');
+  }
+
+  Future<void> update(String method,[String? key]) async {
+    setState((){busy=true;error=null;});
+    try {
+      connected=await channel.invokeMethod<bool>(method,key)??false;
+    } on PlatformException catch(e) {
+      error=e.message;
+    } on MissingPluginException {
+      error='OpenAI unavailable on this device.';
+    } finally {
+      if(mounted) setState(()=>busy=false);
+    }
+  }
+
+  Future<void> change() async {
+    var key='';
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(connected?'Disconnect OpenAI?':'Connect OpenAI'),
+      content:connected?null:TextField(autofocus:true,obscureText:true,enableSuggestions:false,autocorrect:false,
+        decoration:const InputDecoration(labelText:'OpenAI API key'),onChanged:(v)=>key=v.trim()),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),
+        TextButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(connected?'Disconnect':'Connect')),
+      ]));
+    if(confirmed==true && mounted) await update(connected?'disconnect':'connect',key);
+  }
+
+  @override
+  Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Row(children:[
+      const Expanded(child:Text('OpenAI',style:TextStyle(fontSize:17,fontWeight:FontWeight.w600))),
+      if(busy) const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2))
+      else TextButton(key:const ValueKey('openai-connect'),onPressed:change,child:connected?const _Connected():const Text('Connect')),
+    ]),
+    if(error!=null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+  ]);
 }

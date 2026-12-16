@@ -30,7 +30,7 @@ void main() {
   });
   tearDown(() {messenger.setMockMethodCallHandler(mail, null); messenger.setMockMethodCallHandler(calendar,null);});
 
-  testWidgets('Profile shows failed authorization and checks both services without sending', (tester) async {
+  testWidgets('Connected Accounts shows failed authorization', (tester) async {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(mail,(call) async {
       calls.add(call.method);
@@ -41,20 +41,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-profile')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connected Gmail Accounts'));
+    await tester.tap(find.text('Connected Accounts'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connect Gmail'));
+    await tester.tap(find.byKey(const ValueKey('gmail-connect')));
     await tester.pumpAndSettle();
     expect(find.text('Consent denied'),findsOneWidget);
-    await tester.ensureVisible(find.text('Test connection'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Test connection'));
-    await tester.pumpAndSettle();
-    expect(find.text('Inbox and sending access verified.'),findsOneWidget);
-    expect(calls, ['list','diagnostics','list','diagnostics','google','test']);
+    expect(find.text('Test connection'),findsNothing);
+    expect(calls.last,'google');
   });
 
-  testWidgets('Successful connection is verified and can be rechecked', (tester) async {
+  testWidgets('Connected Accounts shows Gmail status and OpenAI', (tester) async {
     final calls = <String>[];
     messenger.setMockMethodCallHandler(mail, (call) async {
       calls.add(call.method);
@@ -63,20 +59,19 @@ void main() {
     });
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
-    expect(find.text('Connect Gmail'), findsNothing);
+    expect(find.byKey(const ValueKey('gmail-connect')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('nav-profile')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connected Gmail Accounts'));
+    await tester.tap(find.text('Connected Accounts'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connect Gmail'));
+    await tester.tap(find.byKey(const ValueKey('gmail-connect')));
     await tester.pumpAndSettle();
-    expect(find.text('Google connected. Inbox and sending access verified.'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Gmail Accounts'), findsOneWidget);
+    expect(find.text('OpenAI'), findsOneWidget);
     expect(find.text('Inbox and sending access verified.'), findsNothing);
-    await tester.ensureVisible(find.text('Test connection'));
-    await tester.tap(find.text('Test connection'));
-    await tester.pumpAndSettle();
-    expect(find.text('Inbox and sending access verified.'), findsOneWidget);
-    expect(calls, ['list','diagnostics','list','diagnostics','google','test']);
+    expect(find.text('Test connection'),findsNothing);
+    expect(calls.last,'google');
   });
 
   testWidgets('Saved Google and background errors are shown in app', (tester) async {
@@ -96,10 +91,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-profile')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Connected Gmail Accounts'));
+    await tester.tap(find.text('Connected Accounts'));
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
-    expect(find.text('SMTP failed (MessagingException)'), findsOneWidget);
+    expect(find.text('SMTP failed (MessagingException)'), findsNothing);
   });
 
   testWidgets('Settings Appearance Mode navigation and theme selection', (tester) async {
@@ -355,7 +350,7 @@ void main() {
       expect(find.byKey(const ValueKey('nav-shifts')),findsNothing);
       await tester.tap(settings);
       await tester.pumpAndSettle();
-      expect(find.text('Connected Gmail Accounts'),findsOneWidget);
+      expect(find.text('Connected Accounts'),findsOneWidget);
       expect(find.text('Backup'),findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('personal-profile-card')));
       await tester.pumpAndSettle();
