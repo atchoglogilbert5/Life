@@ -496,7 +496,7 @@ class _ApplicationsState extends State<Applications> {
   }
 
   String accountError(dynamic a) {
-    final sending=(a['lastError'] as String?)?.trim()??'';
+    final sending=(activityFor(a['email'].toString())['error'] as String? ?? a['lastError'] as String? ?? '').trim();
     final inbox=inboxSync.snapshot.accountErrors[a['email'].toString().toLowerCase()]??'';
     return [if(sending.isNotEmpty)sending,if(inbox.isNotEmpty && inbox!=sending)inbox].join('\n');
   }
@@ -510,9 +510,9 @@ class _ApplicationsState extends State<Applications> {
     final email=a['email'].toString();
     if(retryingAccounts.contains(email))return 'Retrying';
     final activity=activityFor(email);
+    if(accountError(a).isNotEmpty) return 'Error';
     if((activity['sending'] as String?)?.isNotEmpty==true)return 'Sending';
     if(activity['checkingInbox']==true)return 'Checking inbox';
-    if(accountError(a).isNotEmpty) return 'Error';
     return a['active']==true?'Enabled · idle':'Paused';
   }
 
@@ -584,7 +584,26 @@ class _ApplicationsState extends State<Applications> {
   Future<void> accountStatusPopup(dynamic a) async {
     final String email=a['email'];
     final issue=accountError(a);
-    final action=await showDialog<String>(context:context,builder:(context)=>AlertDialog(
+    if(issue.isNotEmpty){
+      final retry=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+        title:Text('${accountLabel(email)} — Error'),scrollable:true,
+        content:SelectableText(issue),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Close')),TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Retry'))],
+      ));
+      if(retry==true&&mounted&&!retryingAccounts.contains(email)){
+        setState(()=>retryingAccounts.add(email));
+        try{
+          if((activityFor(email)['error'] as String? ?? a['lastError'] as String? ?? '').trim().isNotEmpty){
+            try{await mail.invokeListMethod('test',{'email':email});}on PlatformException catch(_){}
+          }
+          await inboxSync.refresh();
+          await run('list');
+          await refreshActivity();
+        }finally{if(mounted)setState(()=>retryingAccounts.remove(email));}
+      }
+      return;
+    }
+    await showDialog<String>(context:context,builder:(context)=>AlertDialog(
       title:Text(accountLabel(email)),
       scrollable:true,
       content:ValueListenableBuilder<Map<dynamic,dynamic>>(valueListenable:liveActivity,builder:(context,value,_){
@@ -623,28 +642,8 @@ class _ApplicationsState extends State<Applications> {
           ],
         ]);
       }),
-      actionsPadding:const EdgeInsets.fromLTRB(6,0,6,8),
-      actions:[Row(children:[
-        for(final action in <String,String>{if(issue.isNotEmpty)'retry':'Retry','close':'Close'}.entries)
-          Expanded(child:TextButton(
-            style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:2),minimumSize:const Size(0,44),tapTargetSize:MaterialTapTargetSize.shrinkWrap),
-            onPressed:()=>Navigator.pop(context,action.key),
-            child:FittedBox(fit:BoxFit.scaleDown,child:Text(action.value)),
-          )),
-      ])],
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Close'))],
     ));
-    if(!mounted)return;
-    if(action=='retry'){
-      if(retryingAccounts.contains(email))return;
-      setState(()=>retryingAccounts.add(email));
-      try {
-        if((a['lastError'] as String?)?.trim().isNotEmpty==true)await run('test',{'email':email});
-        await inboxSync.refresh();
-        await run('list');
-      } finally {
-        if(mounted)setState(()=>retryingAccounts.remove(email));
-      }
-    }
   }
 
   Widget accountSummary(dynamic a) {
@@ -654,11 +653,12 @@ class _ApplicationsState extends State<Applications> {
     final status=sendingStatus(a);
     return Row(mainAxisSize:MainAxisSize.min,children:[
       InkWell(onTap:applicationDetails,child:Padding(padding:const EdgeInsets.symmetric(vertical:8),child:Text(accountLabel(email),style:const TextStyle(fontWeight:FontWeight.w600,fontSize:12)))),
-      if(retryingAccounts.contains(email)||isWorking(email)) SizedBox(key:ValueKey('summary-status-$email'),width:28,height:40,child:InkWell(onTap:retryingAccounts.contains(email)?null:()=>accountStatusPopup(a),child:Center(child:Semantics(label:'${accountLabel(email)}: $status',child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2,color:retryingAccounts.contains(email)?color:const Color(0xff47cf89)))))))
+      if(retryingAccounts.contains(email)||(status!='Error'&&isWorking(email)&&status!='Sending')) SizedBox(key:ValueKey('summary-status-$email'),width:28,height:40,child:InkWell(onTap:retryingAccounts.contains(email)?null:()=>accountStatusPopup(a),child:Center(child:Semantics(label:'${accountLabel(email)}: $status',child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2,color:retryingAccounts.contains(email)?color:const Color(0xff47cf89)))))))
       else IconButton(key:ValueKey('summary-status-$email'),tooltip:'${accountLabel(email)}: $status',
         onPressed:()=>accountStatusPopup(a),constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(status=='Error'?Icons.error_outline:active?Icons.send_outlined:Icons.pause_circle_outline,color:color,size:18)),
-      IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
+      Tooltip(message:'Distinct contacted targets (company name or recipient domain/address)',child:Text('${activityFor(email)['sentTargets']??a['sentTargets']??0}',key:ValueKey('target-count-$email'),style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))),
+      if(status=='Sending'||status=='Enabled · idle'||status=='Paused') IconButton(tooltip:active?'Pause ${accountLabel(email)}':'Resume ${accountLabel(email)}',
         onPressed:busy?null:()=>run('toggle',{'email':email,'active':!active}),
         constraints:const BoxConstraints.tightFor(width:28,height:40),padding:EdgeInsets.zero,
         icon:Icon(active?Icons.pause_circle_outline:Icons.play_circle_outline,size:18,color:mutedColor(context))),
@@ -685,8 +685,7 @@ class _ApplicationsState extends State<Applications> {
     if(crawlerChecking||(liveActivity.value['crawler'] as Map?)?['running']==true) const SizedBox(width:28,height:40,child:Center(child:SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2))))
     else IconButton(tooltip:'Crawler: Not configured',onPressed:crawlerDetails,constraints:const BoxConstraints.tightFor(width:28,height:40),
       padding:EdgeInsets.zero,icon:Icon(Icons.error_outline,color:Theme.of(context).colorScheme.error,size:18)),
-    const IconButton(tooltip:'Crawler unavailable',onPressed:null,constraints:BoxConstraints.tightFor(width:28,height:40),
-      padding:EdgeInsets.zero,icon:Icon(Icons.pause_circle_outline,size:18)),
+    Tooltip(message:'Companies discovered',child:Text('${(liveActivity.value['crawler'] as Map?)?['foundCompanies']??0}',key:const ValueKey('crawler-target-count'),style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))),
   ]);
 
   Widget overviewControls(List linked)=>Padding(
