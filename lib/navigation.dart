@@ -12,8 +12,7 @@ import 'profile.dart';
 
 enum Section {
   shifts('Shifts'),
-  ar('AR'),
-  ap('AP'),
+  money('Money'),
   profile('Settings');
 
   const Section(this.label);
@@ -105,8 +104,7 @@ class Shell extends ConsumerWidget {
         key: ValueKey(current),
         child: switch (current) {
           Section.shifts => const RecordsPage(kind: RecordKind.shift),
-          Section.ar => const RecordsPage(kind: RecordKind.income),
-          Section.ap => const RecordsPage(kind: RecordKind.obligation),
+          Section.money => const MoneyPage(),
           Section.profile => const ProfilePage(),
         },
       ),
@@ -199,7 +197,7 @@ class Shell extends ConsumerWidget {
                         CustomPaint(
                           size: const Size.square(24),
                           painter: LifeSymbol(
-                            section.index,
+                            section == Section.profile ? 3 : section.index,
                             section == current
                                 ? foreground
                                 : inactive,
