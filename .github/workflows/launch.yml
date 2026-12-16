@@ -1,0 +1,36 @@
+name: Android launch check
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        required: true
+        description: Android build run ID
+permissions:
+  actions: read
+  contents: read
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+          name: Ops-apk
+      - run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install app-release.apk
+            adb logcat -c
+            adb shell am start -W -n app.ag5.life/.MainActivity
+            sleep 12
+            adb logcat -d -b crash
+            adb logcat -d -s flutter AndroidRuntime
+            adb shell pidof app.ag5.life
+            adb shell uiautomator dump /sdcard/ops.xml
+            adb shell cat /sdcard/ops.xml | grep -o 'Shifts'
