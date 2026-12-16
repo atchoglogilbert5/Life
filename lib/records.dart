@@ -65,7 +65,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   String? error;
   String? filterDate;
   String tab = 'All';
-  static const pages = ['Calendar','Applications','Work Log'];
+  static const pages = ['Overview','Work Log'];
   final pager = PageController(keepPage:false);
   int page = 0;
 
@@ -331,12 +331,11 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
-          RefreshIndicator(onRefresh:() async {await load(); await inboxSync.refresh();},child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:EdgeInsets.zero,children:[
-            if (loaded && !loadFailed)
-              Results(shifts:records,store:ref.read(recordsStoreProvider))
-            else Center(child:Text(error??'Loading results…')),
-          ])),
-          Applications(onProfile:()=>ref.read(selection.notifier).select(Section.profile)),
+          Applications(
+            onProfile:()=>ref.read(selection.notifier).select(Section.profile),
+            onRefresh:() async {await load(); await inboxSync.refresh();},
+            calendar:loaded&&!loadFailed?Results(shifts:records,store:ref.read(recordsStoreProvider)):Center(child:Text(error??'Loading results…')),
+          ),
           log,
         ],
       ) : log),
