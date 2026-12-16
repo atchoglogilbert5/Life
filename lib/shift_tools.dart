@@ -197,7 +197,7 @@ class _ResultsState extends State<Results> {
         for(final m in matches) ExpansionTile(
           leading:dot(m.outcome==MailOutcome.confirmed?Outcome.sure:m.outcome==MailOutcome.possible?Outcome.possible:Outcome.empty),
           title:Text(m.mail.company.isEmpty?m.mail.sender:m.mail.company),
-          subtitle:Text(m.outcome.name+' · '+m.mail.subject),children:[mailDetails(m.mail)]),
+          subtitle:Text('${m.outcome.name} · ${m.mail.subject}'),children:[mailDetails(m.mail)]),
         ListTile(leading: dot(Outcome.uni), title: Text(Outcome.uni.label), selected: marks![day]==Outcome.uni.name,
             onTap: () => Navigator.pop(context,Outcome.uni.name)),
         ListTile(title: Text('Automatic · ${inboxOutcome(day,widget.shifts,{},matches).label}'),
