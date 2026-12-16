@@ -13,7 +13,7 @@ enum Section {
   shifts('Shifts'),
   ar('AR'),
   ap('AP'),
-  profile('Profile');
+  profile('Settings');
 
   const Section(this.label);
   final String label;
