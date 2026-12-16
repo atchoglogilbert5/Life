@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 class LifeSymbol extends CustomPainter {
@@ -50,10 +51,15 @@ class LifeSymbol extends CustomPainter {
           ..lineTo(20, 4)
           ..lineTo(20, 18);
       case 3:
-        canvas.drawCircle(const Offset(12, 7), 4.6, Paint()..color = color);
-        path
-          ..moveTo(3, 21)
-          ..cubicTo(4, 12, 20, 12, 21, 21);
+        for (var i=0;i<32;i++) {
+          final angle=i*math.pi/16-math.pi/2;
+          final radius=i%4==0||i%4==3?7.4:10.0;
+          final x=12+radius*math.cos(angle);
+          final y=12+radius*math.sin(angle);
+          if(i==0){path.moveTo(x,y);}else{path.lineTo(x,y);}
+        }
+        path.close();
+        path.addOval(Rect.fromCircle(center:const Offset(12,12),radius:3.3));
     }
     canvas.drawPath(path, ink);
   }
