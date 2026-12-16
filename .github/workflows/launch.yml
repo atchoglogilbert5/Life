@@ -10,6 +10,9 @@ permissions:
   contents: read
 jobs:
   launch:
+    strategy:
+      matrix:
+        api: [35, 36]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -21,7 +24,7 @@ jobs:
       - run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: true
           script: |
@@ -34,3 +37,4 @@ jobs:
             adb shell pidof app.ag5.life
             adb shell uiautomator dump /sdcard/ops.xml
             adb shell cat /sdcard/ops.xml | grep -o 'Shifts'
+
