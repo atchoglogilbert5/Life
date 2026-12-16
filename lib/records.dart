@@ -53,7 +53,8 @@ class DeviceRecordsStore implements RecordsStore {
 final recordsStoreProvider = Provider<RecordsStore>((ref) => DeviceRecordsStore());
 
 class RecordsPage extends ConsumerStatefulWidget {
-  const RecordsPage({super.key, required this.kind});
+  const RecordsPage({super.key, required this.kind,this.embedded=false});
+  final bool embedded;
   final RecordKind kind;
   @override
   ConsumerState<RecordsPage> createState() => _RecordsPageState();
@@ -274,9 +275,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
     final total = completed.fold<int>(0, (n, r) => n + paidMinutes(r));
     final gross = completed.fold<double>(0, (n, r) => n + (earnings(r) ?? 0));
     final unpaid = completed.where((r) => (r['payment'] ?? 'Unpaid') != 'Paid').length;
-    final log = RefreshIndicator(
-      onRefresh:() async {await load(); if(income) await inboxSync.refresh();},
-      child:CustomScrollView(physics:const AlwaysScrollableScrollPhysics(),slivers:[
+    final scroll = CustomScrollView(shrinkWrap:widget.embedded,primary:false,physics:widget.embedded?const NeverScrollableScrollPhysics():const AlwaysScrollableScrollPhysics(),slivers:[
       if(income && tab!='Received') const SliverToBoxAdapter(child:ReceivableInbox()),
         if(shift) SliverToBoxAdapter(child:
           DashboardSection('Work log',
@@ -308,7 +307,8 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         ));
       }),
       const SliverToBoxAdapter(child:SizedBox(height:20)),
-    ]));
+    ]);
+    final log=widget.embedded?scroll:RefreshIndicator(onRefresh:() async {await load(); if(income) await inboxSync.refresh();},child:scroll);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.all(16), child: Row(children: [
         Expanded(child: Text(shift ? 'Shifts' : income ? 'Accounts Receivable' : 'Accounts Payable', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600,letterSpacing:-0.8,fontSize:23))),
@@ -327,7 +327,7 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
         income ? tab : obligationFilter,(value)=>setState((){
           if(income){tab=value;}else{obligationFilter=value;}
         })),
-      Expanded(child:shift ? PageView(
+      if(widget.embedded) log else Expanded(child:shift ? PageView(
         controller:pager,
         onPageChanged:(index)=>setState(()=>page=index),
         children:[
@@ -343,3 +343,25 @@ class _RecordsPageState extends ConsumerState<RecordsPage> {
   }
 }
 
+
+class MoneyPage extends StatefulWidget {
+  const MoneyPage({super.key});
+  @override
+  State<MoneyPage> createState()=>_MoneyPageState();
+}
+class _MoneyPageState extends State<MoneyPage> {
+  final receivable=GlobalKey<_RecordsPageState>();
+  final payable=GlobalKey<_RecordsPageState>();
+  @override
+  Widget build(BuildContext context)=>RefreshIndicator(
+    onRefresh:() async {
+      await Future.wait([if(receivable.currentState!=null) receivable.currentState!.load(),if(payable.currentState!=null) payable.currentState!.load(),inboxSync.refresh()]);
+    },
+    child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:Text('Money',style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w600))),
+      RecordsPage(key:receivable,kind:RecordKind.income,embedded:true),
+      const Divider(indent:16,endIndent:16),
+      RecordsPage(key:payable,kind:RecordKind.obligation,embedded:true),
+    ])),
+  );
+}
