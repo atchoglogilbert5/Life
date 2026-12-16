@@ -442,6 +442,17 @@ private object Mail {
         }
     }
 
+    private fun sentTargets(jobs: JSONObject): Int = jobs.keys().asSequence().map { jobs.getJSONObject(it) }
+        .filter { it.optString("status")=="Sent" }
+        .map { job ->
+            val company=job.optString("company").trim().lowercase(java.util.Locale.ROOT)
+            val recipient=job.optString("to").trim().lowercase(java.util.Locale.ROOT)
+            val domain=recipient.substringAfter('@',"")
+            if(company.isNotBlank()) "company:$company"
+            else if(domain.isNotBlank() && domain !in setOf("gmail.com","googlemail.com","outlook.com","hotmail.com","yahoo.com","gmx.de","gmx.net","web.de","icloud.com","live.com","aol.com","proton.me","protonmail.com")) "domain:$domain"
+            else "recipient:$recipient"
+        }.filter { it!="recipient:" }.distinct().count()
+
     private fun applicationDetails(job: JSONObject): Map<String,Any> = mapOf(
         "company" to job.optString("company"),
         "recipient" to job.optString("to"),
@@ -465,10 +476,11 @@ private object Mail {
                 "checkingInbox" to inboxActivity.contains(email),
                 "queued" to jobs.keys().asSequence().count { jobs.getJSONObject(it).optString("status")=="Queued" },
                 "sent" to account.optInt("sessionSent"),
+                "sentTargets" to sentTargets(jobs),
                 "active" to account.optBoolean("active"),
                 "error" to account.optString("lastError"))
         }
-        mapOf("accounts" to accounts,"crawler" to mapOf("configured" to false,"running" to false,"message" to "Not configured. No jobs are being collected."))
+        mapOf("accounts" to accounts,"crawler" to mapOf("configured" to false,"running" to false,"foundCompanies" to 0,"sentTargets" to 0,"message" to "Not configured. No jobs are being collected."))
     }
 
     fun command(c: Context, method: String, args: Map<*, *>, authorizedToken:String? = null): Any {
@@ -572,7 +584,7 @@ private object Mail {
                 mapOf("email" to address,"oauth" to a.optBoolean("oauth"),"active" to a.getBoolean("active"),
                     "lastError" to a.optString("lastError"),"lastErrorAt" to a.optLong("lastErrorAt"),
                     "sendingActivity" to sendingActivity[address].orEmpty(),"checkingInbox" to inboxActivity.contains(address),
-                    "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),
+                    "sessionStartedAt" to a.optLong("sessionStartedAt"),"sessionSent" to a.optInt("sessionSent"),"sentTargets" to sentTargets(jobs),
                     "jobs" to jobs.keys().asSequence().map { id ->
                         val j = jobs.getJSONObject(id)
                         mapOf("id" to id,"to" to j.getString("to"),"subject" to j.getString("subject"),
