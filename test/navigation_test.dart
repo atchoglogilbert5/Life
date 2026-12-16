@@ -89,7 +89,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(overrides:[recordsStoreProvider.overrideWithValue(MemoryRecordsStore())],child:const Life()));
     await tester.pumpAndSettle();
     expect(find.text('Error'), findsOneWidget);
-    await tester.tap(find.text('Gmail accounts'));
+    await tester.tap(find.text('AG4'));
     await tester.pumpAndSettle();
     expect(find.text('Google OAuth error (10)'), findsOneWidget);
     expect(find.text('AG4: SMTP failed (MessagingException)'), findsOneWidget);
@@ -157,8 +157,8 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Schedule refresh error'),findsOneWidget);
-    await tester.ensureVisible(find.text('Gmail accounts'));
-    await tester.tap(find.text('Gmail accounts'));
+    await tester.ensureVisible(find.text('AG5'));
+    await tester.tap(find.text('AG5'));
     await tester.pumpAndSettle();
     expect(find.text('AG5: Inbox sync failed (FolderClosedException)'),findsOneWidget);
   });
@@ -201,9 +201,9 @@ void main() {
     expect(find.text('Sent'), findsNothing);
     expect(find.text('Sending'), findsOneWidget);
     expect(find.text('Paused'), findsOneWidget);
-    expect(find.text('Indeed Crawler'), findsOneWidget);
+    expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Checking Gmail inboxes…'), findsNothing);
-    await tester.tap(find.text('Gmail accounts'));
+    await tester.tap(find.text('AG4'));
     await tester.pumpAndSettle();
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Queued'), findsNothing);
@@ -212,7 +212,7 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const ValueKey('sent-atchoglogilbert5@gmail.com'))).data, '0');
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Indeed Crawler'), findsOneWidget);
+    expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Work Log'), findsOneWidget);
   });
@@ -226,7 +226,7 @@ void main() {
     for (final label in ['Overview','Work Log']) {
       expect(find.text(label), findsOneWidget);
     }
-    expect(find.text('Gmail accounts'), findsOneWidget);
+    expect(find.text('No connected accounts'), findsOneWidget);
     expect(find.text('Paid hours'), findsNothing);
     for (final name in ['Work Log']) {
       await tester.fling(find.byType(PageView),const Offset(-290,0),900);
@@ -244,7 +244,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
-    expect(find.text('Indeed Crawler'), findsOneWidget);
+    expect(find.text('Crawler'), findsOneWidget);
     expect(find.text('Not configured'), findsOneWidget);
     await tester.tap(find.text('Work Log'));
     await tester.pumpAndSettle();
