@@ -34,7 +34,10 @@ def target(pattern,tap=False):
 
 
 def result_page():
-    target('^Results$',True)
+    if any(label == 'Overview' for label, _ in nodes()):
+        target('^Overview$', True)
+    elif any(label == 'Results' for label, _ in nodes()):
+        target('^Results$', True)
 
 
 def start():
@@ -43,69 +46,27 @@ def start():
     time.sleep(4)
 
 
+def mark_uni():
+    date=target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
+    day=re.search(r'\d{4}-\d\d-\d\d',date).group()
+    target('^Uni$',True)
+    target(day+'.*Uni')
+    return day
+
+
 if sys.argv[1]=='seed':
     result_page()
-    date=target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
-    Path('sample.txt').write_text(re.search(r'\d{4}-\d\d-\d\d',date).group())
-    target('^Uni
-    target(Path('sample.txt').read_text()+'.*Uni')
+    Path('sample.txt').write_text(mark_uni())
     shell('am','force-stop','app.ag5.life')
 elif sys.argv[1]=='verify':
     target('^Open Profile$')
     result_page()
     target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
-    target('^Uni
+    second=mark_uni()
     start()
     result_page()
     target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Uni')
-    print('Migration and post-upgrade write verified')
-    start()
-elif sys.argv[1]=='profile':
-    target('^Profile$',True)
-    target('Connect Gmail')
-,True)
-    target(Path('sample.txt').read_text()+'.*Uni')
-    shell('am','force-stop','app.ag5.life')
-elif sys.argv[1]=='verify':
-    target('^Open Profile$')
-    result_page()
-    target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
-    target('^Possible$',True)
-    start()
-    result_page()
-    target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Possible')
-    print('Migration and post-upgrade write verified')
-    start()
-elif sys.argv[1]=='profile':
-    target('^Profile$',True)
-    target('Connect Gmail')
-,True)
-    start()
-    result_page()
-    target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Possible')
-    print('Migration and post-upgrade write verified')
-    start()
-elif sys.argv[1]=='profile':
-    target('^Profile$',True)
-    target('Connect Gmail')
-,True)
-    target(Path('sample.txt').read_text()+'.*Uni')
-    shell('am','force-stop','app.ag5.life')
-elif sys.argv[1]=='verify':
-    target('^Open Profile$')
-    result_page()
-    target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Nothing yet',True)
-    target('^Possible$',True)
-    start()
-    result_page()
-    target(Path('sample.txt').read_text()+'.*Uni')
-    target(r'\d{4}-\d\d-\d\d.*Possible')
+    target(second+'.*Uni')
     print('Migration and post-upgrade write verified')
     start()
 elif sys.argv[1]=='profile':
